@@ -1,0 +1,15 @@
+import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import path from 'node:path';
+const input=process.argv[2];
+if(!input || !fs.existsSync(input)) throw new Error('Usage: node tools/audio-to-script.mjs <audio.wav|mp3> [language]');
+const lang=process.argv[3] || 'ru';
+execFileSync(process.execPath,['tools/whisper.mjs',path.resolve(input),lang],{stdio:'inherit'});
+const words=JSON.parse(fs.readFileSync('audio/words.json','utf8'));
+if(!words.length) throw new Error('No speech recognized');
+const join=w=>w.map(x=>x.t).join(' ');
+fs.mkdirSync('transcript',{recursive:true});
+fs.writeFileSync('transcript/full.txt',join(words)+'\n');
+fs.writeFileSync('transcript/first-5s.txt',join(words.filter(w=>w.s<5))+'\n');
+fs.writeFileSync('transcript/words.json',JSON.stringify(words,null,2));
+console.log('First 5 seconds:',join(words.filter(w=>w.s<5)));
