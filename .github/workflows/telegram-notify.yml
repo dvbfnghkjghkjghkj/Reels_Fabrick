@@ -47,7 +47,7 @@ jobs:
           status = os.environ.get('RENDER_STATUS', '')
           url = os.environ.get('RENDER_URL', '')
           if test:
-              message = '✅ NERO MD — Reels_Fabrick\nТест уведомлений. Бот подключён!'
+              message = 'Hello world'
           elif status == 'success':
               message = '✅ NERO MD — Reels_Fabrick\nРендеринг завершён.\n' + url
           else:
