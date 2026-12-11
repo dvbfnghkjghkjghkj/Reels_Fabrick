@@ -1,12 +1,8 @@
 name: Telegram - render notifications
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/telegram-notify.yml'
   workflow_run:
-    workflows: ['Flight rules - Doodle preview']
+    workflows: ['Flight rules - Doodle preview', 'Render speed benchmark']
     types: [completed]
     branches: [main]
 permissions:
@@ -19,7 +15,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Download successful render
-        if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Flight rules - Doodle preview' && github.event.workflow_run.conclusion == 'success'
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
@@ -32,6 +28,7 @@ jobs:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
           EVENT_NAME: ${{ github.event_name }}
+          RENDER_NAME: ${{ github.event.workflow_run.name }}
           RENDER_STATUS: ${{ github.event.workflow_run.conclusion }}
           RENDER_URL: ${{ github.event.workflow_run.html_url }}
         run: |
@@ -48,6 +45,8 @@ jobs:
           url = os.environ.get('RENDER_URL', '')
           if test:
               message = 'Hello world'
+          elif os.environ.get('RENDER_NAME') == 'Render speed benchmark':
+              message = ('✅' if status == 'success' else '⚠️') + ' NERO MD — Reels_Fabrick\nТест скорости рендеринга завершён: ' + status + '\nЗайди в ChatGPT, чтобы разобрать результаты.\n' + url
           elif status == 'success':
               message = '✅ NERO MD — Reels_Fabrick\nРендеринг завершён.\n' + url
           else:
