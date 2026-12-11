@@ -1,0 +1,58 @@
+name: Flight rules - Doodle preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/flight-preview.yml'
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg build-essential cmake
+          npm install
+      - name: Voice - Piper
+        run: |
+          mkdir -p public audio checks out
+          node tools/tts_piper.mjs script/voice.txt public/voice.wav ru_RU-dmitri-medium 1.08
+          python3 - <<'PY'
+          import subprocess, os
+          dur=float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0','public/voice.wav']))
+          if dur>9.6:
+              subprocess.run(['ffmpeg','-y','-loglevel','error','-i','public/voice.wav','-af',f'atempo={dur/9.6:.6f}','public/voice-fit.wav'],check=True)
+              os.replace('public/voice-fit.wav','public/voice.wav')
+          PY
+      - name: Word timing and music
+        run: |
+          node tools/whisper.mjs public/voice.wav ru
+          node tools/plan.mjs
+          node tools/music.mjs 13 calm
+      - name: Check shots
+        run: |
+          for f in 20 100 230; do
+            npx remotion still src/index.ts Video checks/frame-$f.png --frame=$f --scale=0.5 --gl=swangle
+          done
+      - name: Preview render
+        run: |
+          time npx remotion render src/index.ts Video out/flight-preview.mp4 --scale=0.5 --concurrency=2 --gl=swangle
+          ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames -show_entries format=duration,size -of json out/flight-preview.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flight-preview
+          path: |
+            out/
+            checks/
+            audio/words.json
+            src/plan.json
+          retention-days: 1
