@@ -1,0 +1,95 @@
+name: Telegram - render notifications
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/telegram-notify.yml'
+  workflow_run:
+    workflows: ['Flight rules - Doodle preview']
+    types: [completed]
+    branches: [main]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  notify:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Download successful render
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: flight-preview
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: render-artifact
+      - name: Send Telegram notifications
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          EVENT_NAME: ${{ github.event_name }}
+          RENDER_STATUS: ${{ github.event.workflow_run.conclusion }}
+          RENDER_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, sys, urllib.request, urllib.error, uuid
+
+          token = os.environ.get('BOT_TOKEN', '').strip()
+          ids = list(dict.fromkeys(x.strip() for x in os.environ.get('CHAT_IDS', '').split(',') if x.strip()))
+          if not token or not ids or not all(re.fullmatch(r'-?\d+', x) for x in ids):
+              sys.exit('Missing or invalid Telegram configuration')
+          base = 'https://api.telegram.org/bot' + token + '/'
+          test = os.environ['EVENT_NAME'] != 'workflow_run'
+          status = os.environ.get('RENDER_STATUS', '')
+          url = os.environ.get('RENDER_URL', '')
+          if test:
+              message = '✅ NERO MD — Reels_Fabrick\nТест уведомлений. Бот подключён!'
+          elif status == 'success':
+              message = '✅ NERO MD — Reels_Fabrick\nРендеринг завершён.\n' + url
+          else:
+              message = '⚠️ NERO MD — Reels_Fabrick\nРендеринг не завершён: ' + status + '\n' + url
+          video = pathlib.Path('render-artifact/out/flight-preview.mp4')
+          if not video.is_file():
+              video = pathlib.Path('render-artifact/flight-preview.mp4')
+          can_attach = not test and status == 'success' and video.is_file() and 0 < video.stat().st_size <= 49_000_000
+
+          def request(method, body, content_type):
+              req = urllib.request.Request(base + method, data=body, headers={'Content-Type': content_type})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as response:
+                      data = json.load(response)
+                      return bool(data.get('ok')), str(response.status)
+              except urllib.error.HTTPError as error:
+                  return False, 'HTTP ' + str(error.code)
+              except Exception as error:
+                  return False, type(error).__name__
+
+          def send_text(chat):
+              return request('sendMessage', json.dumps({'chat_id': chat, 'text': message}).encode(), 'application/json')
+
+          def send_video(chat):
+              boundary = uuid.uuid4().hex
+              body = bytearray()
+              for key, value in [('chat_id', chat), ('caption', message), ('supports_streaming', 'true')]:
+                  body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
+              body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="video"; filename="flight-preview.mp4"\r\nContent-Type: video/mp4\r\n\r\n'.encode())
+              body.extend(video.read_bytes())
+              body.extend(f'\r\n--{boundary}--\r\n'.encode())
+              return request('sendVideo', bytes(body), 'multipart/form-data; boundary=' + boundary)
+
+          delivered = 0
+          for index, chat in enumerate(ids, 1):
+              ok, code = send_video(chat) if can_attach else send_text(chat)
+              if not ok and can_attach:
+                  print(f'Recipient {index}: video failed ({code}); sending link')
+                  ok, code = send_text(chat)
+              print(f'Recipient {index}: {"delivered" if ok else "failed (" + code + ")"}')
+              delivered += int(ok)
+          print(f'Delivered {delivered}/{len(ids)}')
+          if delivered != len(ids):
+              sys.exit(1)
+          PY
