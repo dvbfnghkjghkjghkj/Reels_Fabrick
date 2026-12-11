@@ -1,0 +1,99 @@
+name: COMIC - ALTYN 001 Fast
+on:
+  push:
+    branches: ['comic/altyn-001-fast']
+    paths: ['.github/workflows/altyn-comic-001-fast.yml', 'src/comic/altyn-001.tsx']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install existing runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+          npm install
+          mkdir -p checks out public/comic
+      - name: Fetch official Altyn illustration
+        run: |
+          curl --fail --location --retry 3 --max-time 60 'https://altyn.one/_astro/cards-2-card.D-QPv2PE_ZHMuTU.webp' -o public/comic/altyn-card.webp
+          ffprobe -v error -show_entries stream=codec_name,width,height -of json public/comic/altyn-card.webp > checks/official-asset.json
+          printf '%s\n' 'Official artwork: https://altyn.one/_astro/cards-2-card.D-QPv2PE_ZHMuTU.webp' 'Storyboard seconds: 0,3,8,14,20,26,35,41,46,53. No audio; approximate timing for dubbing.' > checks/production-notes.txt
+      - name: Check nine representative frames
+        run: |
+          for f in 45 195 350 510 690 1010 1140 1300 1530; do
+            npx remotion still src/comic/altyn-001.tsx AltynComicFast checks/frame-$f.png --frame=$f --scale=0.5 --gl=swangle
+          done
+      - name: Render complete silent Fast video
+        run: |
+          npx remotion render src/comic/altyn-001.tsx AltynComicFast out/altyn-comic-001-fast.mp4 --scale=0.5 --concurrency=2 --gl=swangle --muted
+          ffprobe -v error -show_streams -show_format -of json out/altyn-comic-001-fast.mp4 > checks/ffprobe.json
+          python3 - <<'PY'
+          import json, pathlib
+          p=json.loads(pathlib.Path('checks/ffprobe.json').read_text())
+          v=next(s for s in p['streams'] if s['codec_type']=='video')
+          assert (v['width'],v['height'])==(540,960)
+          assert v['r_frame_rate']=='30/1'
+          assert abs(float(p['format']['duration'])-53)<0.2
+          assert int(v['nb_frames'])==1590
+          assert not any(s['codec_type']=='audio' for s in p['streams'])
+          print('Validated: 53 seconds, 1590 frames, 540x960, 30 fps, no audio.')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: altyn-comic-001-fast
+          path: |
+            out/
+            checks/
+          retention-days: 7
+      - name: Notify Telegram using factory credentials
+        if: success()
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, sys, urllib.request, urllib.error, uuid
+          token=os.environ.get('BOT_TOKEN','').strip()
+          ids=list(dict.fromkeys(x.strip() for x in os.environ.get('CHAT_IDS','').split(',') if x.strip()))
+          if not token or not ids or not all(re.fullmatch(r'-?\d+',x) for x in ids):
+              sys.exit('Missing or invalid Telegram configuration')
+          base='https://api.telegram.org/bot'+token+'/'
+          url=os.environ['GITHUB_SERVER_URL']+'/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+os.environ['GITHUB_RUN_ID']
+          message='✅ NERO MD — COMIC Fast\nГотов полный ролик «Деньги без загранпаспорта» (Altyn), 53 секунды, без озвучки.\n'+url
+          video=pathlib.Path('out/altyn-comic-001-fast.mp4')
+          def request(method,body,ctype):
+              try:
+                  req=urllib.request.Request(base+method,data=body,headers={'Content-Type':ctype})
+                  with urllib.request.urlopen(req,timeout=60) as response:
+                      return bool(json.load(response).get('ok'))
+              except Exception:
+                  return False
+          def send_text(chat):
+              return request('sendMessage',json.dumps({'chat_id':chat,'text':message}).encode(),'application/json')
+          def send_video(chat):
+              if not (0<video.stat().st_size<=49_000_000): return False
+              boundary=uuid.uuid4().hex
+              body=bytearray()
+              for key,value in [('chat_id',chat),('caption',message),('supports_streaming','true')]:
+                  body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
+              body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="video"; filename="{video.name}"\r\nContent-Type: video/mp4\r\n\r\n'.encode())
+              body.extend(video.read_bytes())
+              body.extend(f'\r\n--{boundary}--\r\n'.encode())
+              return request('sendVideo',bytes(body),'multipart/form-data; boundary='+boundary)
+          delivered=0
+          for i,chat in enumerate(ids,1):
+              ok=send_video(chat) or send_text(chat)
+              delivered+=int(ok)
+              print(f'Recipient {i}: {"delivered" if ok else "failed"}')
+          print(f'Delivered {delivered}/{len(ids)}')
+          if delivered!=len(ids): sys.exit(1)
+          PY
