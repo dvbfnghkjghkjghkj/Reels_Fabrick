@@ -15,6 +15,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install FFmpeg and ffprobe
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Check runtime
         run: |
           node -v
@@ -56,6 +60,7 @@ jobs:
           test -s out/smoke.mp4
           ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames -show_entries format=duration,size -of json out/smoke.mp4
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: remotion-smoke
           path: out/smoke.mp4
