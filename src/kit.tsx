@@ -12,6 +12,8 @@ import { Easing, useCurrentFrame, useVideoConfig } from "remotion";
 import { CH, CW, PLANE_H, PLANE_W, drawDoodle, Look, Pose } from "./doodle";
 
 export const FPS = 30;
+export type RenderProfile = "original" | "balanced" | "fast";
+export const RenderProfileContext = createContext<RenderProfile>("original");
 export const LINE = "#20180f";
 type V3 = [number, number, number];
 
@@ -251,16 +253,16 @@ const CamRig: React.FC<{ pos: THREE.Vector3; look: THREE.Vector3; fov: number }>
 };
 
 export type LightPreset = "day" | "night" | "studio";
-const Lights: React.FC<{ preset: LightPreset; windowX: number }> = ({ preset, windowX }) => (
+const Lights: React.FC<{ preset: LightPreset; windowX: number; profile: RenderProfile }> = ({ preset, windowX, profile }) => (
   preset === "day" ? (<>
     <hemisphereLight args={["#d6e6ff", "#3a3a5a", 0.9]} />
-    <directionalLight position={[windowX - 3, 4.5, 1.5]} intensity={2.6} color="#ffd9a8" castShadow shadow-mapSize-width={2048} shadow-mapSize-height={2048}
+    <directionalLight position={[windowX - 3, 4.5, 1.5]} intensity={2.6} color="#ffd9a8" castShadow={profile !== "fast"} shadow-mapSize-width={profile === "original" ? 2048 : 512} shadow-mapSize-height={profile === "original" ? 2048 : 512}
       shadow-radius={8} shadow-bias={-0.0005} shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-5} />
     <directionalLight position={[3, 2.5, 5]} intensity={0.7} color="#cfe0ff" />
     <pointLight position={[0.4, 2.75, -0.3]} intensity={5} decay={1.4} color="#fff0d8" />
   </>) : preset === "night" ? (<>
     <hemisphereLight args={["#5a6fb0", "#0c1430", 0.5]} />
-    <directionalLight position={[windowX - 3, 4, 1]} intensity={1.4} color="#7d95ff" castShadow shadow-mapSize-width={2048} shadow-mapSize-height={2048} shadow-radius={8}
+    <directionalLight position={[windowX - 3, 4, 1]} intensity={1.4} color="#7d95ff" castShadow={profile !== "fast"} shadow-mapSize-width={profile === "original" ? 2048 : 512} shadow-mapSize-height={profile === "original" ? 2048 : 512} shadow-radius={8}
       shadow-camera-left={-5} shadow-camera-right={5} shadow-camera-top={5} shadow-camera-bottom={-5} />
     <pointLight position={[0.5, 1.6, 0.4]} intensity={7} decay={1.3} color="#ffc477" castShadow />
   </>) : (<>
@@ -273,6 +275,7 @@ const Lights: React.FC<{ preset: LightPreset; windowX: number }> = ({ preset, wi
 // Сцена-шот: камера по ключам (в секундах голоса), свет-пресет, постобработка (размытие фона, свечение, виньетка).
 export const Scene3D: React.FC<{ t0: number; cam: CamKey[]; focus: V3; light?: LightPreset; bg?: string; windowX?: number; children: React.ReactNode }> =
   ({ t0, cam, focus, light = "day", bg = "#9fbfe0", windowX = -3, children }) => {
+    const profile = useContext(RenderProfileContext);
     const frame = useCurrentFrame();
     const { width, height } = useVideoConfig();
     const t = t0 + frame / FPS;
@@ -281,17 +284,17 @@ export const Scene3D: React.FC<{ t0: number; cam: CamKey[]; focus: V3; light?: L
     pos.x += Math.sin(frame / 23) * 0.012; pos.y += Math.sin(frame / 17) * 0.008;   // «ручная» камера
     return (
       <ShotCtx.Provider value={{ t0, cam: pos }}>
-        <ThreeCanvas width={width} height={height} shadows={{ type: THREE.PCFSoftShadowMap }}
+        <ThreeCanvas width={width} height={height} dpr={profile === "fast" ? 0.5 : profile === "balanced" ? 1 : undefined} shadows={profile === "fast" ? false : { type: THREE.PCFSoftShadowMap }}
           gl={{ toneMapping: THREE.AgXToneMapping, toneMappingExposure: 1.25, antialias: false }} style={{ backgroundColor: bg }}>
           <ShotCtx.Provider value={{ t0, cam: pos }}>
             <CamRig pos={pos} look={new THREE.Vector3(...l)} fov={fov ?? 74} />
-            <Lights preset={light} windowX={windowX} />
+            <Lights preset={light} windowX={windowX} profile={profile} />
             {children}
-            <EffectComposer multisampling={4}>
+            {profile === "original" && <EffectComposer multisampling={4}>
               <DepthOfField target={focus} focalLength={0.012} bokehScale={7} height={1080} />
               <Bloom luminanceThreshold={1.0} intensity={0.35} mipmapBlur />
               <Vignette eskil={false} offset={0.25} darkness={0.45} />
-            </EffectComposer>
+            </EffectComposer>}
           </ShotCtx.Provider>
         </ThreeCanvas>
       </ShotCtx.Provider>
