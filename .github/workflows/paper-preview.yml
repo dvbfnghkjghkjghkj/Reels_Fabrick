@@ -16,6 +16,16 @@ jobs:
         with:
           node-version: '22'
       - run: npm install
+      - name: Check storyboard frames
+        run: |
+          mkdir -p checks
+          for f in 30 180 300 450 570 675 810 960 1110; do
+            npx remotion still src/paper-preview.tsx PaperFast checks/frame-$f.png --frame=$f --scale=0.5 --gl=swangle
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paper-storyboard
+          path: checks/
       - run: mkdir -p out && npx remotion render src/paper-preview.tsx PaperFast out/paper-full.mp4 --scale=0.5 --concurrency=2 --gl=swangle
       - uses: actions/upload-artifact@v4
         with:
