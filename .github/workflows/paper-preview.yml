@@ -1,0 +1,25 @@
+name: PAPER-01 preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/paper-preview.yml']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: mkdir -p out && npx remotion render src/paper-preview.tsx PaperFast out/paper-01.mp4 --scale=0.5 --concurrency=2 --gl=swangle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paper-preview
+          path: out/paper-01.mp4
+          retention-days: 7
+          if-no-files-found: error
