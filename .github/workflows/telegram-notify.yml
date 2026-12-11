@@ -2,7 +2,7 @@ name: Telegram - render notifications
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: ['Flight rules - Doodle preview', 'Render speed benchmark', 'Audio to Script', 'PAPER-02 preview']
+    workflows: ['Flight rules - Doodle preview', 'Render speed benchmark', 'Audio to Script', 'PAPER-03 preview']
     types: [completed]
     branches: [main]
 permissions:
@@ -24,7 +24,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: render-artifact
       - name: Download PAPER preview
-        if: (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'PAPER-02 preview' && github.event.workflow_run.conclusion == 'success')
+        if: (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'PAPER-03 preview' && github.event.workflow_run.conclusion == 'success')
         uses: actions/download-artifact@v4
         with:
           name: paper-preview
@@ -53,11 +53,11 @@ jobs:
           url = os.environ.get('RENDER_URL', '')
           if os.environ['EVENT_NAME'] == 'push':
               status = 'success'
-              message = 'PAPER-02 — готовый ролик'
+              message = 'PAPER-03 — готовый ролик'
           elif test:
               message = 'Hello world'
-          elif os.environ.get('RENDER_NAME') == 'PAPER-02 preview':
-              message = ('✅' if status == 'success' else '⚠️') + ' NERO MD — PAPER-02\nРендеринг: ' + status + '\n' + url
+          elif os.environ.get('RENDER_NAME') == 'PAPER-03 preview':
+              message = ('✅' if status == 'success' else '⚠️') + ' NERO MD — PAPER-03\nРендеринг: ' + status + '\n' + url
           elif os.environ.get('RENDER_NAME') == 'Audio to Script':
               message = ('✅' if status == 'success' else '⚠️') + ' NERO MD — Reels_Fabrick\nТранскрибация: ' + status + '\n' + url
           elif os.environ.get('RENDER_NAME') == 'Render speed benchmark':
@@ -69,8 +69,8 @@ jobs:
           video = pathlib.Path('render-artifact/out/flight-preview.mp4')
           if not video.is_file():
               video = pathlib.Path('render-artifact/flight-preview.mp4')
-          if pathlib.Path('paper-artifact/paper-02.mp4').is_file():
-              video = pathlib.Path('paper-artifact/paper-02.mp4')
+          if pathlib.Path('paper-artifact/paper-03.mp4').is_file():
+              video = pathlib.Path('paper-artifact/paper-03.mp4')
           can_attach = not test and status == 'success' and video.is_file() and 0 < video.stat().st_size <= 49_000_000
 
           def request(method, body, content_type):
