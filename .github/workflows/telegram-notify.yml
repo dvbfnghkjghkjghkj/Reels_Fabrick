@@ -2,7 +2,7 @@ name: Telegram - render notifications
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: ['Flight rules - Doodle preview', 'Render speed benchmark']
+    workflows: ['Flight rules - Doodle preview', 'Render speed benchmark', 'Audio to Script']
     types: [completed]
     branches: [main]
 permissions:
@@ -45,6 +45,8 @@ jobs:
           url = os.environ.get('RENDER_URL', '')
           if test:
               message = 'Hello world'
+          elif os.environ.get('RENDER_NAME') == 'Audio to Script':
+              message = ('✅' if status == 'success' else '⚠️') + ' NERO MD — Reels_Fabrick\nТранскрибация: ' + status + '\n' + url
           elif os.environ.get('RENDER_NAME') == 'Render speed benchmark':
               message = ('✅' if status == 'success' else '⚠️') + ' NERO MD — Reels_Fabrick\nТест скорости рендеринга завершён: ' + status + '\nЗайди в ChatGPT, чтобы разобрать результаты.\n' + url
           elif status == 'success':
