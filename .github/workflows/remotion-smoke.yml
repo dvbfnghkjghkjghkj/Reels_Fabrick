@@ -1,0 +1,62 @@
+name: Remotion 3D smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/remotion-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check runtime
+        run: |
+          node -v
+          npm -v
+          npm ping
+          nproc
+          free -h
+          df -h .
+      - name: Install exact test dependencies
+        run: |
+          npm init -y
+          npm install --save-exact @remotion/cli@4.0.250 remotion@4.0.250 @remotion/three@4.0.250 @react-three/fiber@8.17.10 three@0.169.0 react@18.3.1 react-dom@18.3.1
+      - name: Create minimal 3D composition
+        run: |
+          cat > index.jsx <<'EOF'
+          import React from 'react';
+          import {AbsoluteFill, Composition, registerRoot, useCurrentFrame} from 'remotion';
+          import {ThreeCanvas} from '@remotion/three';
+          const Scene = () => {
+            const frame = useCurrentFrame();
+            return <AbsoluteFill style={{background:'#dceaf5'}}>
+              <ThreeCanvas width={360} height={640} camera={{position:[3,2,5],fov:48}}>
+                <ambientLight intensity={0.8}/>
+                <directionalLight position={[3,5,4]} intensity={2}/>
+                <mesh rotation={[0.2,frame/30*Math.PI*2,0]}>
+                  <boxGeometry args={[1.5,1.5,1.5]}/>
+                  <meshStandardMaterial color="#2563eb"/>
+                </mesh>
+              </ThreeCanvas>
+            </AbsoluteFill>;
+          };
+          const Root = () => <Composition id="Smoke" component={Scene} width={360} height={640} fps={30} durationInFrames={30}/>;
+          registerRoot(Root);
+          EOF
+      - name: Render WebGL animation
+        run: |
+          mkdir -p out
+          time npx remotion render index.jsx Smoke out/smoke.mp4 --gl=swangle --concurrency=1 --codec=h264
+          test -s out/smoke.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames -show_entries format=duration,size -of json out/smoke.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: remotion-smoke
+          path: out/smoke.mp4
+          retention-days: 1
