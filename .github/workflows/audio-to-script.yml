@@ -1,0 +1,34 @@
+name: Audio to Script
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/audio-to-script.yml']
+permissions:
+  contents: read
+jobs:
+  transcribe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg build-essential cmake python3-venv
+      - run: npm install
+      - name: Fetch temporary audio
+        run: |
+          python3 -m venv /tmp/gdown-env
+          /tmp/gdown-env/bin/pip install gdown
+          /tmp/gdown-env/bin/gdown 1HnqWNbNzkvqN2pqDRUXnuUgzS8Q7AwMA -O /tmp/input.wav
+          ffprobe -v error /tmp/input.wav
+      - run: node tools/audio-to-script.mjs /tmp/input.wav ru
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audio-transcript
+          path: transcript/
+          retention-days: 7
+          if-no-files-found: error
+      - if: always()
+        run: rm -f /tmp/input.wav
