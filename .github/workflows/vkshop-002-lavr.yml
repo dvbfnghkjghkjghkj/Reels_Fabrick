@@ -1,4 +1,4 @@
-name: VKSHOP-002 LAVR Fast
+name: VKSHOP-002 LAVR Fast v1.1
 on:
   push:
     branches: [vkshop/002-lavr]
@@ -55,8 +55,8 @@ jobs:
           if not token or not ids or not all(re.fullmatch(r'-?\d+', x) for x in ids):
               sys.exit('Missing or invalid Telegram configuration')
           status = os.environ['RENDER_STATUS']
-          msg = ('✅' if status == 'success' else '⚠️') + ' NERO MD — Ей виднее | VKSHOP-002 LAVR\n'
-          msg += ('Fast без озвучки готов. Нужен WAV и приёмка.' if status == 'success' else 'Рендер не завершён: ' + status) + '\n' + os.environ['RENDER_URL']
+          msg = ('✅' if status == 'success' else '⚠️') + ' NERO MD — Ей виднее | VKSHOP-002 LAVR v1.1\n'
+          msg += ('Исправленный Fast: чистый кадр товара и динамические субтитры. Нужен WAV.' if status == 'success' else 'Рендер не завершён: ' + status) + '\n' + os.environ['RENDER_URL']
           base = 'https://api.telegram.org/bot' + token + '/'
           def req(method, data, typ):
               try:
