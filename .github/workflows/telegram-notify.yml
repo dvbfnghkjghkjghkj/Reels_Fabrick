@@ -1,16 +1,23 @@
 name: Telegram - render notifications
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ['Flight rules - Doodle preview', 'Render speed benchmark', 'Audio to Script', 'PAPER-FULL preview']
-    types: [completed]
+  push:
     branches: [main]
+    paths: ['.github/roblox-telegram-test.txt']
+  workflow_run:
+    workflows: ['Flight rules - Doodle preview', 'Render speed benchmark', 'Audio to Script', 'PAPER-FULL preview', 'ROBLOX BEN-01 motion test', 'ROBLOX-001 Payday Fast visual preview']
+    types: [completed]
+    branches: [main, 'roblox/**']
 permissions:
   actions: read
   contents: read
 jobs:
   notify:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+      ((startsWith(github.event.workflow_run.name, 'ROBLOX') && startsWith(github.event.workflow_run.head_branch, 'roblox/')) ||
+      (!startsWith(github.event.workflow_run.name, 'ROBLOX') && github.event.workflow_run.head_branch == 'main')))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -48,14 +55,16 @@ jobs:
           if not token or not ids or not all(re.fullmatch(r'-?\d+', x) for x in ids):
               sys.exit('Missing or invalid Telegram configuration')
           base = 'https://api.telegram.org/bot' + token + '/'
-          test = os.environ['EVENT_NAME'] == 'workflow_dispatch'
+          test = os.environ['EVENT_NAME'] in ('workflow_dispatch', 'push')
           status = os.environ.get('RENDER_STATUS', '')
           url = os.environ.get('RENDER_URL', '')
           if os.environ['EVENT_NAME'] == 'push':
-              status = 'success'
-              message = 'PAPER-FULL — готовый ролик'
+              message = '✅ NERO MD — ROBLOX\nТест Telegram-уведомлений направления.\nПодключение работает.'
           elif test:
               message = 'Hello world'
+          elif os.environ.get('RENDER_NAME', '').startswith('ROBLOX'):
+              kind = ('Технический тест BEN-01' if os.environ.get('RENDER_NAME') == 'ROBLOX BEN-01 motion test' else 'ROBLOX-001 Payday — Fast, визуальная дорожка без озвучки')
+              message = ('✅' if status == 'success' else '⚠️') + ' NERO MD — ROBLOX\n' + kind + '\nРендер: ' + status + '\n' + ('Требуется сведение и проверка; это не финальный ролик.\n' if status == 'success' and 'Payday' in kind else '') + url
           elif os.environ.get('RENDER_NAME') == 'PAPER-FULL preview':
               message = ('✅' if status == 'success' else '⚠️') + ' NERO MD — PAPER-FULL\nРендеринг: ' + status + '\n' + url
           elif os.environ.get('RENDER_NAME') == 'Audio to Script':
