@@ -1,0 +1,46 @@
+name: ROBLOX-001 Payday Fast visual preview
+on:
+  push:
+    branches: ['roblox/ben-a-motion-test']
+    paths: ['.github/workflows/roblox-payday-fast.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm install --include=optional
+      - run: node -e "require.resolve('@remotion/compositor-linux-x64-gnu')"
+      - name: Render independent covers
+        run: |
+          mkdir -p covers checks out
+          for i in 1 2 3; do
+            npx remotion still src/roblox/payday.tsx PaydayCover$i covers/cover_0$i.png --frame=0 --scale=1 --gl=swangle
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roblox-payday-covers
+          path: covers/
+          retention-days: 7
+      - name: Render Fast visual track and check
+        run: |
+          for f in 45 235 416 595 755 940; do
+            npx remotion still src/roblox/payday.tsx PaydayFast checks/frame-$f.png --frame=$f --scale=0.5 --gl=swangle
+          done
+          npx remotion render src/roblox/payday.tsx PaydayFast out/payday-visual-fast.mp4 --scale=0.5 --concurrency=2 --gl=swangle
+          ffprobe -v error -show_streams -show_format -of json out/payday-visual-fast.mp4 > checks/ffprobe.json
+          ffmpeg -v error -i out/payday-visual-fast.mp4 -f null -
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roblox-payday-visual-fast
+          path: |
+            checks/
+            out/
+          retention-days: 7
