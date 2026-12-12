@@ -83,3 +83,5 @@ jobs:
               count += int(ok)
           if count != len(ids): sys.exit('Telegram delivery failed for one or more recipients')
           PY
+
+# Retry 2.5D after explicit float32 remap fix.
