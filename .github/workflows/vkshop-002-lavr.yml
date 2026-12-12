@@ -1,0 +1,85 @@
+name: VKSHOP-002 LAVR Fast
+on:
+  push:
+    branches: [vkshop/002-lavr]
+    paths: ['.github/workflows/vkshop-002-lavr.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install render dependencies
+        run: |
+          python -m pip install pillow
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf || sudo apt-get install -y fonts-dejavu-core
+      - name: Render and validate Fast
+        run: python vkshop/002/render.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VKSHOP-002-fast
+          path: vkshop/002/out/VKSHOP-002-fast.mp4
+          if-no-files-found: error
+          retention-days: 7
+  notify:
+    needs: render
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch video on success
+        if: needs.render.result == 'success'
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: VKSHOP-002-fast
+          path: delivery
+      - name: Telegram delivery
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RENDER_STATUS: ${{ needs.render.result }}
+          RENDER_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, sys, urllib.request, urllib.error, uuid
+          token = os.environ.get('BOT_TOKEN', '').strip()
+          ids = list(dict.fromkeys(x.strip() for x in os.environ.get('CHAT_IDS', '').split(',') if x.strip()))
+          if not token or not ids or not all(re.fullmatch(r'-?\d+', x) for x in ids):
+              sys.exit('Missing or invalid Telegram configuration')
+          status = os.environ['RENDER_STATUS']
+          msg = ('✅' if status == 'success' else '⚠️') + ' NERO MD — Ей виднее | VKSHOP-002 LAVR\n'
+          msg += ('Fast без озвучки готов. Нужен WAV и приёмка.' if status == 'success' else 'Рендер не завершён: ' + status) + '\n' + os.environ['RENDER_URL']
+          base = 'https://api.telegram.org/bot' + token + '/'
+          def req(method, data, typ):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(base + method, data=data, headers={'Content-Type':typ}), timeout=60) as response:
+                      return bool(json.load(response).get('ok'))
+              except Exception:
+                  return False
+          video = pathlib.Path('delivery/VKSHOP-002-fast.mp4')
+          count = 0
+          for i, chat in enumerate(ids, 1):
+              ok = False
+              if status == 'success' and video.is_file() and 0 < video.stat().st_size <= 49_000_000:
+                  b = uuid.uuid4().hex
+                  body = bytearray()
+                  for k,v in [('chat_id',chat),('caption',msg),('supports_streaming','true')]:
+                      body.extend(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+                  body.extend(f'--{b}\r\nContent-Disposition: form-data; name="video"; filename="VKSHOP-002-fast.mp4"\r\nContent-Type: video/mp4\r\n\r\n'.encode())
+                  body.extend(video.read_bytes())
+                  body.extend(f'\r\n--{b}--\r\n'.encode())
+                  ok=req('sendVideo',bytes(body),'multipart/form-data; boundary='+b)
+              if not ok:
+                  ok=req('sendMessage',json.dumps({'chat_id':chat,'text':msg}).encode(),'application/json')
+              print('Recipient',i,':','delivered' if ok else 'failed')
+              count += int(ok)
+          if count != len(ids): sys.exit('Telegram delivery failed for one or more recipients')
+          PY
