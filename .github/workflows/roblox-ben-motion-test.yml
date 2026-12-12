@@ -15,7 +15,8 @@ jobs:
         with:
           node-version: '22'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: npm install --omit=optional
+      - run: npm install --include=optional
+      - run: node -e "require.resolve('@remotion/compositor-linux-x64-gnu')"
       - run: |
           mkdir -p checks out
           for f in 30 144 180 250; do
