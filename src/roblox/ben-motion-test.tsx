@@ -30,11 +30,11 @@ const Ben=({t}:{t:number})=>{
  </group>;
 };
 const Test=()=>{const f=useCurrentFrame(),{fps,width,height}=useVideoConfig(),t=f/fps;return <AbsoluteFill style={{background:"#dce9ec",fontFamily:"Arial,sans-serif"}}>
- <ThreeCanvas width={width} height={height} camera={{position:[4.2,3.8,8.5],fov:36}}>
+ <ThreeCanvas width={width} height={height} camera={{position:[4.2,3.8,8.5],fov:36}} onCreated={({camera})=>camera.lookAt(-.35,1.35,0)}>
   <color attach="background" args={["#dce9ec"]}/><ambientLight intensity={1.35}/><directionalLight position={[3,7,5]} intensity={2.2}/><directionalLight position={[-4,3,-4]} intensity={.7}/>
   <group position={[0,-.14,0]}><Box p={[0,0,0]} s={[13,.22,10]} c="#b9c9c4"/><Box p={[0,2,-2.7]} s={[13,4,.2]} c="#e5dfd1"/><Box p={[-2.2,2,-2.55]} s={[2.1,1.4,.15]} c="#8eb8c9"/><Box p={[-2.2,2,-2.43]} s={[.08,1.4,.12]} c="#eae6d9"/></group>
-  <Box p={[1.15,.90,1.05]} s={[.95,.18,.95]} c="#ad835a"/><Box p={[1.15,.4,1.05]} s={[.18,.85,.18]} c="#695340"/>
-  {t<5&&<group position={[.69,1.53,.61]}><Cup/></group>}
+  <Box p={[1.03,1.366,.78]} s={[1.04,.18,.95]} c="#ad835a"/><Box p={[1.03,.638,.78]} s={[.18,1.276,.18]} c="#695340"/>
+  {t<5&&<group position={[.69,1.591,.712]}><Cup/></group>}
   <Ben t={t}/>
  </ThreeCanvas>
  <div style={{position:"absolute",top:150,left:64,right:64,color:"#173d47",fontSize:42,fontWeight:800,letterSpacing:2}}>BEN / MOTION TEST</div>
