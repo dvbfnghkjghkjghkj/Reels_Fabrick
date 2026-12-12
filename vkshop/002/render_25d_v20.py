@@ -78,12 +78,12 @@ for ci,cut in enumerate(cuts):
         centerx=np.clip(cx*W,W/(2*zoom)+12,W-W/(2*zoom)-12) if zoom>1.07 else W/2
         centery=np.clip(cy*H,H/(2*zoom)+12,H-H/(2*zoom)-12) if zoom>1.07 else H/2
         mx=(X-W/2)/zoom+centerx+tx; my=(Y-H/2)/zoom+centery+ty
-        depth=cv2.remap(depths[i],mx,my,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT_101)
+        depth=cv2.remap(depths[i],mx.astype(np.float32),my.astype(np.float32),cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT_101)
         # Keep relative displacement subtle on the product/face to protect identity.
         strength=12 if i in (2,3) else 21
         mx=mx+sgn*(smooth-.5)*strength*depth
         my=my+(smooth-.5)*4*depth
-        frame=cv2.remap(images[i],mx,my,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT_101)
+        frame=cv2.remap(images[i],mx.astype(np.float32),my.astype(np.float32),cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT_101)
         if outside:
             overlay=frame.copy()
             for fx,fy,speed,drift,rad,alpha in flakes:
