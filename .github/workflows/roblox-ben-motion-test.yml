@@ -1,0 +1,34 @@
+name: ROBLOX BEN-01 motion test
+on:
+  push:
+    branches: ['roblox/ben-a-motion-test']
+    paths: ['.github/workflows/roblox-ben-motion-test.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm install --omit=optional
+      - run: |
+          mkdir -p checks out
+          for f in 30 144 180 250; do
+            npx remotion still src/roblox/ben-motion-test.tsx BenMotionTest checks/frame-$f.png --frame=$f --scale=0.5 --gl=swangle
+          done
+          npx remotion render src/roblox/ben-motion-test.tsx BenMotionTest out/ben-motion-test.mp4 --scale=0.5 --concurrency=2 --gl=swangle
+          ffprobe -v error -show_streams -show_format -of json out/ben-motion-test.mp4 > checks/ffprobe.json
+          ffmpeg -v error -i out/ben-motion-test.mp4 -f null -
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roblox-ben-motion-test
+          path: |
+            checks/
+            out/
+          retention-days: 7
