@@ -1,4 +1,4 @@
-name: VKSHOP-002 LAVR Dynamic v3.0
+name: VKSHOP-002 LAVR Dynamic v3.0 FULL
 on:
   push:
     branches: [vkshop/002-lavr]
@@ -9,7 +9,7 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,12 +20,12 @@ jobs:
           python -m pip install pillow numpy
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
           test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf || sudo apt-get install -y fonts-dejavu-core
-      - name: Render and validate Fast
-        run: python vkshop/002/render_dynamic_v30.py
+      - name: Render and validate FULL
+        run: python vkshop/002/render_dynamic_full.py
       - uses: actions/upload-artifact@v4
         with:
-          name: VKSHOP-002-dynamic-v3.0
-          path: vkshop/002/out_v30/VKSHOP-002-dynamic-v3.0.mp4
+          name: VKSHOP-002-dynamic-v3.0-FULL
+          path: vkshop/002/out_v30_full/VKSHOP-002-dynamic-v3.0-FULL.mp4
           if-no-files-found: error
           retention-days: 7
   notify:
@@ -39,7 +39,7 @@ jobs:
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          name: VKSHOP-002-dynamic-v3.0
+          name: VKSHOP-002-dynamic-v3.0-FULL
           path: delivery
       - name: Telegram delivery
         env:
@@ -55,8 +55,8 @@ jobs:
           if not token or not ids or not all(re.fullmatch(r'-?\d+', x) for x in ids):
               sys.exit('Missing or invalid Telegram configuration')
           status = os.environ['RENDER_STATUS']
-          msg = ('✅' if status == 'success' else '⚠️') + ' NERO MD — Ей виднее | VKSHOP-002 LAVR Dynamic v3.0\n'
-          msg += ('Dynamic v3.0 Fast готов. 25 монтажных фрагментов, музыка и эффекты. Требуется приёмка.' if status == 'success' else 'Рендер не завершён: ' + status) + '\n' + os.environ['RENDER_URL']
+          msg = ('✅' if status == 'success' else '⚠️') + ' NERO MD — Ей виднее | VKSHOP-002 LAVR Dynamic v3.0 FULL\n'
+          msg += ('Dynamic v3.0 FULL готов: 1080×1920, 30 FPS, 25 монтажных фрагментов. Требуется приёмка.' if status == 'success' else 'Рендер не завершён: ' + status) + '\n' + os.environ['RENDER_URL']
           base = 'https://api.telegram.org/bot' + token + '/'
           def req(method, data, typ):
               try:
@@ -64,7 +64,7 @@ jobs:
                       return bool(json.load(response).get('ok'))
               except Exception:
                   return False
-          video = pathlib.Path('delivery/VKSHOP-002-dynamic-v3.0.mp4')
+          video = pathlib.Path('delivery/VKSHOP-002-dynamic-v3.0-FULL.mp4')
           count = 0
           for i, chat in enumerate(ids, 1):
               ok = False
@@ -73,7 +73,7 @@ jobs:
                   body = bytearray()
                   for k,v in [('chat_id',chat),('caption',msg),('supports_streaming','true')]:
                       body.extend(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
-                  body.extend(f'--{b}\r\nContent-Disposition: form-data; name="video"; filename="VKSHOP-002-dynamic-v3.0.mp4"\r\nContent-Type: video/mp4\r\n\r\n'.encode())
+                  body.extend(f'--{b}\r\nContent-Disposition: form-data; name="video"; filename="VKSHOP-002-dynamic-v3.0-FULL.mp4"\r\nContent-Type: video/mp4\r\n\r\n'.encode())
                   body.extend(video.read_bytes())
                   body.extend(f'\r\n--{b}--\r\n'.encode())
                   ok=req('sendVideo',bytes(body),'multipart/form-data; boundary='+b)
@@ -84,4 +84,4 @@ jobs:
           if count != len(ids): sys.exit('Telegram delivery failed for one or more recipients')
           PY
 
-# Retry 2.5D after explicit float32 remap fix.
+# Full-quality render, no 2.5D.
