@@ -1,0 +1,154 @@
+name: ROBLOX-001 Payday V3 voiced Fast
+on:
+  push:
+    branches: ['roblox/ben-a-motion-test']
+    paths: ['.github/workflows/roblox-payday-v3.yml']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create one-time voice-transfer key
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/roblox-keys" out checks covers
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$RUNNER_TEMP/roblox-keys/voice-private.pem" 2>/dev/null
+          openssl pkey -in "$RUNNER_TEMP/roblox-keys/voice-private.pem" -pubout -out "$RUNNER_TEMP/roblox-keys/voice-public.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roblox-v3-voice-public-key
+          path: ${{ runner.temp }}/roblox-keys/voice-public.pem
+          retention-days: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg python3-cryptography
+      - run: npm install --include=optional
+      - run: node -e "require.resolve('@remotion/compositor-linux-x64-gnu')"
+      - name: Render control frames for revised narration
+        run: |
+          for f in 18 270 315 480 600 660 780 930; do
+            npx remotion still src/roblox/payday-v3.tsx PaydayV3 checks/frame-$f.png --frame=$f --scale=0.5 --gl=swangle
+          done
+      - name: Render 26-shot Fast video
+        run: npx remotion render src/roblox/payday-v3.tsx PaydayV3 out/visual.mp4 --scale=0.5 --concurrency=2 --gl=swangle
+      - name: Receive and decrypt authorized voice (no plaintext in repository)
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 90); do
+            git fetch --quiet origin roblox/ben-a-motion-test
+            if git cat-file -e FETCH_HEAD:src/roblox/v3-transfer/ready.json 2>/dev/null; then break; fi
+            sleep 10
+          done
+          git show FETCH_HEAD:src/roblox/v3-transfer/ready.json > "$RUNNER_TEMP/roblox-keys/ready.json"
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess, base64, hashlib
+          from cryptography.hazmat.primitives import serialization, hashes
+          from cryptography.hazmat.primitives.asymmetric import padding
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'roblox-keys'
+          d=json.loads((p/'ready.json').read_text())
+          assert str(d['run_id'])==os.environ['GITHUB_RUN_ID'], 'Wrong transfer run'
+          chunks=[subprocess.check_output(['git','show',f'FETCH_HEAD:src/roblox/v3-transfer/part-{i:02}.txt']).strip() for i in range(d['parts'])]
+          enc=base64.b64decode(b''.join(chunks), validate=True)
+          key=serialization.load_pem_private_key((p/'voice-private.pem').read_bytes(),None)
+          aes=key.decrypt(base64.b64decode(d['wrapped']),padding.OAEP(mgf=padding.MGF1(hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
+          raw=AESGCM(aes).decrypt(base64.b64decode(d['nonce']),enc,b'ROBLOX-001-v3')
+          assert hashlib.sha256(raw).hexdigest()==d['sha256']
+          (p/'voice.flac').write_bytes(raw)
+          print('Voice integrity confirmed; lossless FLAC received')
+          PY
+          ffprobe -v error -show_entries format=duration -of default=nw=1 "$RUNNER_TEMP/roblox-keys/voice.flac"
+      - name: Mix approved voice, original music and sound effects
+        run: |
+          python3 src/roblox/payday-v3-sfx.py "$RUNNER_TEMP/roblox-keys/sfx.wav"
+          ffmpeg -y -v error -i out/visual.mp4 -i "$RUNNER_TEMP/roblox-keys/voice.flac" -i "$RUNNER_TEMP/roblox-keys/sfx.wav" -filter_complex "[1:a]volume=-3dB,apad[v];[2:a]apad[s];[v][s]amix=inputs=2:normalize=0,alimiter=limit=0.92[a]" -map 0:v:0 -map "[a]" -c:v copy -c:a aac -b:a 160k -ar 48000 -t 33.5 -movflags +faststart out/ROBLOX-001_Payday_Fast_v3.mp4
+          ffprobe -v error -show_streams -show_format -of json out/ROBLOX-001_Payday_Fast_v3.mp4 > checks/ffprobe.json
+          ffmpeg -v error -i out/ROBLOX-001_Payday_Fast_v3.mp4 -f null -
+          python3 - <<'PY'
+          import json
+          p=json.load(open('checks/ffprobe.json')); v=next(x for x in p['streams'] if x['codec_type']=='video'); a=next(x for x in p['streams'] if x['codec_type']=='audio')
+          assert (v['width'],v['height'],v['r_frame_rate'],int(v['nb_frames']))==(540,960,'30/1',1005)
+          assert abs(float(p['format']['duration'])-33.5)<.1 and float(a['duration'])>33
+          print('Verified video and audio tracks, 1005 frames, 33.5 seconds')
+          PY
+      - name: Encrypt finished MP4 for private project recovery
+        run: |
+          mkdir -p recovery
+          cat > "$RUNNER_TEMP/roblox-keys/recovery-public.pem" <<'PEM'
+          -----BEGIN PUBLIC KEY-----
+          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0EyDYOAcpf/Hz+poKQuI
+          BL3FaGV9aOAY2/viV3PEKKbiWKbNz1jGYQDOwguaDaTBjvRwZchPm+a592iVhq/e
+          +SLfGBIXgoTrIIRyGYlnGaAgLbC9h4xdb5Wir09JDqLgyfNQJMCyxkI0rgBRpsId
+          V1gRrwqxXXg+WXrXZ4G8WiwRo4cTOkE0jTc8BtL+H14F9UqmPAEphpZvujL4Sms6
+          zLY5M61MnFow7sUnzXR3u7lblellQLm9a/AQyNrmiVx3bWR+qzNTlUkS/k7+r6IN
+          kYXHUKcR3rE92EbmEWMOlQ+aKXqOPw80kp75P4OmSIDKGOdngaR7IJVNChlLXMlO
+          jwIDAQAB
+          -----END PUBLIC KEY-----
+          PEM
+          python3 - <<'PY'
+          import pathlib, os, json, base64, hashlib
+          from cryptography.hazmat.primitives import serialization,hashes
+          from cryptography.hazmat.primitives.asymmetric import padding
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'roblox-keys'
+          pub=serialization.load_pem_public_key((p/'recovery-public.pem').read_bytes())
+          raw=pathlib.Path('out/ROBLOX-001_Payday_Fast_v3.mp4').read_bytes()
+          k=AESGCM.generate_key(256); nonce=os.urandom(12)
+          pathlib.Path('recovery/video.enc').write_bytes(AESGCM(k).encrypt(nonce,raw,b'ROBLOX-001-v3-output'))
+          wrapped=pub.encrypt(k,padding.OAEP(mgf=padding.MGF1(hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
+          pathlib.Path('recovery/metadata.json').write_text(json.dumps({'wrapped':base64.b64encode(wrapped).decode(),'nonce':base64.b64encode(nonce).decode(),'sha256':hashlib.sha256(raw).hexdigest()}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roblox-payday-v3-private-recovery
+          path: |
+            recovery/
+            checks/
+          retention-days: 7
+      - name: Send verified voiced MP4 to existing Telegram recipients
+        if: always()
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, json, urllib.request, urllib.error, uuid, re, sys
+          token=os.environ.get('BOT_TOKEN','').strip()
+          ids=list(dict.fromkeys(x.strip() for x in os.environ.get('CHAT_IDS','').split(',') if x.strip()))
+          if not token or not ids or not all(re.fullmatch(r'-?\d+',x) for x in ids): sys.exit('Missing Telegram configuration')
+          base='https://api.telegram.org/bot'+token+'/'
+          file=pathlib.Path('out/ROBLOX-001_Payday_Fast_v3.mp4')
+          success=os.environ.get('JOB_STATUS')=='success' and file.is_file() and 0<file.stat().st_size<=49000000
+          msg=('✅ NERO MD — ROBLOX-001 Payday v3\nНовая литературная озвучка, синхронизированные субтитры, музыка и игровые эффекты. Готов к творческой приёмке.' if success else '⚠️ NERO MD — ROBLOX-001 Payday v3\nПроизводство не завершено. Проверь журнал.')+'\n'+os.environ['RUN_URL']
+          def send(method,body,ct):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(base+method,data=body,headers={'Content-Type':ct}),timeout=75) as r:
+                      return bool(json.load(r).get('ok'))
+              except urllib.error.HTTPError as e:
+                  print('Telegram HTTP',e.code); return False
+              except Exception as e:
+                  print('Telegram',type(e).__name__); return False
+          count=0
+          for i,chat in enumerate(ids,1):
+              if success:
+                  b=uuid.uuid4().hex; body=bytearray()
+                  for k,v in [('chat_id',chat),('caption',msg),('supports_streaming','true')]:
+                      body.extend(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+                  body.extend(f'--{b}\r\nContent-Disposition: form-data; name="video"; filename="{file.name}"\r\nContent-Type: video/mp4\r\n\r\n'.encode())
+                  body.extend(file.read_bytes());body.extend(f'\r\n--{b}--\r\n'.encode())
+                  ok=send('sendVideo',bytes(body),'multipart/form-data; boundary='+b)
+              else:
+                  ok=send('sendMessage',json.dumps({'chat_id':chat,'text':msg}).encode(),'application/json')
+              count+=int(ok); print('Recipient',i,'delivered' if ok else 'failed')
+          print('Delivered',str(count)+'/'+str(len(ids)))
+          if count!=len(ids) or not success: sys.exit(1)
+          PY
+      - name: Remove private runner files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/roblox-keys" out
