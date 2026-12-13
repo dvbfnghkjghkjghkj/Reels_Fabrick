@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/roblox-telegram-test.txt']
+    paths: ['.github/roblox-telegram-test.txt', '.github/artem-render.json']
   workflow_run:
     workflows: ['Flight rules - Doodle preview', 'Render speed benchmark', 'Audio to Script', 'PAPER-FULL preview', 'ROBLOX BEN-01 motion test', 'ROBLOX-001 Payday Fast visual preview']
     types: [completed]
@@ -21,6 +21,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Identify local render event
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: .github
       - name: Download successful render
         if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Flight rules - Doodle preview' && github.event.workflow_run.conclusion == 'success'
         uses: actions/download-artifact@v4
@@ -58,7 +65,25 @@ jobs:
           test = os.environ['EVENT_NAME'] in ('workflow_dispatch', 'push')
           status = os.environ.get('RENDER_STATUS', '')
           url = os.environ.get('RENDER_URL', '')
-          if os.environ['EVENT_NAME'] == 'push':
+          def artem_message(event):
+              project = event['project']
+              if not re.fullmatch(r'[A-Z0-9][A-Z0-9_-]{1,63}', project):
+                  sys.exit('Invalid project identifier')
+              profile = {'fast': 'Fast', 'full': 'Full HD', 'balanced': 'Balanced'}[event['profile']]
+              icon, title = {
+                  'started': ('🎬', 'Рендер запущен.'),
+                  'success': ('✅', 'Ролик готов и проверен. Файл в папке выпуска на Google Drive.'),
+                  'failed': ('❌', 'Ошибка рендера. Подробности в чате режиссёра.'),
+                  'cancelled': ('⏹', 'Рендер остановлен.')
+              }[event['status']]
+              return f'{icon} NERO MD — Артём\n{project} · {profile}\n{title}'
+          def artem_changed():
+              import subprocess
+              changed = subprocess.run(['git', 'diff', '--name-only', 'HEAD^', 'HEAD'], check=True, capture_output=True, text=True)
+              return '.github/artem-render.json' in changed.stdout.splitlines()
+          if os.environ['EVENT_NAME'] == 'push' and artem_changed():
+              message = artem_message(json.loads(pathlib.Path('.github/artem-render.json').read_text(encoding='utf-8')))
+          elif os.environ['EVENT_NAME'] == 'push':
               message = '✅ NERO MD — ROBLOX\nТест Telegram-уведомлений направления.\nПодключение работает.'
           elif test:
               message = 'Hello world'
