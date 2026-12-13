@@ -8,7 +8,7 @@ const dot=(x:number,y:number,r:number,c=I)=><circle cx={x} cy={y} r={r} fill={c}
 const path=(d:string,c=I,b=4)=><path d={d} fill="none" stroke={c} strokeWidth={b} strokeLinecap="round" strokeLinejoin="round"/>
 const txt=(x:number,y:number,a:string,h=32,c=I,w=800)=><text x={x} y={y} textAnchor="middle" fill={c} fontSize={h} fontWeight={w} letterSpacing={-h*.045}>{a}</text>
 const spark=(x:number,y:number,z:number,c=Y)=><path transform={tr(x,y,z)} fill={c} d="M0 -20 Q2 -2 17 0 Q2 2 0 20 Q-2 2 -17 0 Q-2 -2 0 -20"/>
-const burst=(x:number,y:number,u:number,c=Y)=><g opacity={1-cap(u)}>{Array.from({length:9},(_,j)=><g key={j} transform={tr(x,y,1,j*40)}>{rect(-3,30+55*e(u),6,17,3,c)}</g>)}</g>
+const burst=(x:number,y:number,u:number,c=Y)=><g opacity={u<0?0:1-cap(u)}>{Array.from({length:9},(_,j)=><g key={j} transform={tr(x,y,1,j*40)}>{rect(-3,30+55*e(u),6,17,3,c)}</g>)}</g>
 function mark(x:number,y:number,u:number,ok=false,s=1){return <g transform={tr(x,y,pop(u)*s,-13+e(u)*10)}>{dot(0,4,36)}{dot(0,0,35,ok?G:R)}{path(ok?'M-16 0 l11 11 22 -24':'M-12 -12L12 12M-12 12L12 -12',W,8)}{burst(0,0,u*.68,ok?G:R)}</g>}
 function mascot(t:number,x:number,y:number,s:number,m:string,a:number[],b:number[],angle=0,feet=true,step=0){
 const sleep=m==='rest',bad=m==='bad',eff=m==='push',wow=m==='wow',happy=m==='joy',blink=t%2.87<.11&&t>.3,dx=m==='look'?8:bad?-5:0
@@ -57,8 +57,8 @@ let top='',title='',col=I,at=0,body:React.ReactNode=null,note=''
 function h(a:string,f:string,c=I,u=0){top=a;title=f;col=c;at=u}
 if(t<3.5){
 h('Telegram','БОТ ПЕРЕЕЗЖАЕТ',I,-.3)
-let u=cap((t-.65)/2.3),p=q(3.21,.38)
-body=<g transform={tr(0,-45*p)}>{rack(t,161-33*u,524,1.18,1,Math.sin((t-2.37)*11)*14*q(2.37))}{walk(real,210+131*u,605,1.09,u)}{path('M288 399h92l-17 -17M380 399l-17 17',B,8)}</g>
+let u=cap((t-.12)/2.83),p=q(3.21,.38)
+body=<g transform={tr(0,-18*p)}>{rack(t,161-33*u,524,1.18,1,Math.sin((t-2.37)*11)*14*q(2.37))}{walk(real,210+131*u,605,1.09,u)}{path('M288 399h92l-17 -17M380 399l-17 17',B,8)}</g>
 }else if(t<11.5){
 let j=t<6.9?0:t<8.39?1:t<9.5?2:3,p=q(6.78),u=q(10.98)
 h(j?'Для одного напоминания':'Бот напоминает',['ПИТЬ ВОДУ','АРЕНДУЙ','НАСТРОЙ','СЛЕДИ'][j],j?R:B,[3.5,6.9,8.39,9.5][j])
@@ -82,8 +82,8 @@ let p=cap((t-20.15)/3.3),a=q(23.46,.75),r=q(22.64,.76)
 h(t<23.46?'Код бота работает':'за отдельный VPS',t<23.46?'В TELEGRAM':'БЕЗ АРЕНДНОЙ ПЛАТЫ',t<23.46?I:G,t<23.46?19.5:23.46)
 body=<>{rack(t,120-250*a,442,.74,1-a,a*25)}{sky(359-90*a,458+80*a,.83+.4*a)}
 {coin(120,563+80*((t-19.5)% .73/.73)**2,.77*(1-a),t)}{bin(120-250*a,630,.87)}
-<g transform={tr(200+152*p-71*a,359-43*Math.sin(Math.PI*p)+70*a,z(19.99),-8*(1-p))}>{rect(-55,-35,110,70,12,Y,4)}{txt(0,14,'JS',41)}</g>
-<g opacity={1-r}>{walk(real,212+134*p,653-156*r,.8,p)}</g>{mark(367,625,(t-24.25)*3,true,1.12)}</>
+<g transform={tr(220+132*p-71*a,359-43*Math.sin(Math.PI*p)+70*a,z(19.99),-8*(1-p))}>{rect(-55,-35,110,70,12,Y,4)}{txt(0,14,'JS',41)}</g>
+<g opacity={1-r*r}>{walk(real,244+102*p,653-196*r,.8,p)}</g>{mark(367,625,(t-24.25)*3,true,1.12)}</>
 }else if(t<29.5){
 h('8 ДЕКАБРЯ 2026','ЗАДАЧИ ПО РАСПИСАНИЮ',B,25.5)
 body=<><g transform={tr(228,472,z(25.46))}>{rect(-144,-127,288,254,26,W,5)}{rect(-144,-127,288,65,21,B,5)}{[-1,1].map(j=><g key={j}>{rect(87*j-9,-150,18,46,9,I)}</g>)}
