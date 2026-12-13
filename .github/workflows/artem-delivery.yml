@@ -1,0 +1,31 @@
+name: Artem - Telegram package
+on:
+  push:
+    branches: [main]
+    paths: ['.github/artem-delivery.json']
+permissions:
+  contents: read
+jobs:
+  deliver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/artem-notify
+            .github
+      - id: key
+        run: /usr/bin/python3 tools/artem-notify/packet.py init
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artem-key-${{ steps.key.outputs.pub }}
+          path: public.txt
+          retention-days: 1
+      - name: Receive and deliver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: /usr/bin/python3 tools/artem-notify/send.py
