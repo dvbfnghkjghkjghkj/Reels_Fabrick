@@ -1,0 +1,49 @@
+name: ROBLOX-002 YouTube materials delivery
+on:
+  push:
+    branches: ['roblox/ben-a-motion-test']
+    paths: ['.github/workflows/roblox-002-youtube-delivery.yml']
+permissions:
+  contents: read
+jobs:
+  deliver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Send missing YouTube texts only
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.request, urllib.error
+          token = os.environ.get('BOT_TOKEN', '').strip()
+          ids = list(dict.fromkeys(x.strip() for x in os.environ.get('CHAT_IDS', '').split(',') if x.strip()))
+          if not token or not ids or not all(re.fullmatch(r'-?\d+', x) for x in ids):
+              sys.exit('Missing Telegram configuration')
+          prefix = 'ROBLOX-002 — Extra Screw | Fast\n'
+          texts = [
+              ('Название YouTube', 'If Real Life Was Roblox: Extra Screw 🔩 | Episode 2'),
+              ('Описание YouTube', "Easy assembly, they said.\n\nForty minutes and one mysterious extra screw later, Ben has a bookshelf. Trust sold separately.\n\nEpisode 2 of If Real Life Was Roblox — an original animated sitcom about adult life.\n\nSubscribe for more of Ben's adventures.\n\nUnofficial animation, not Roblox gameplay.\n\n#Shorts #RobloxInspired #Adulting #DIYFail #Animation #Comedy"),
+              ('Первый комментарий YouTube', 'Be honest. Have you ever finished assembling furniture with a screw left over? 😂')
+          ]
+          sent = 0
+          for i, chat in enumerate(ids, 1):
+              for j, (label, body) in enumerate(texts, 1):
+                  data = json.dumps({'chat_id': chat, 'text': prefix + label + '\n\n' + body}).encode()
+                  try:
+                      req = urllib.request.Request('https://api.telegram.org/bot' + token + '/sendMessage', data=data, headers={'Content-Type':'application/json'})
+                      with urllib.request.urlopen(req, timeout=30) as response:
+                          ok = bool(json.load(response).get('ok'))
+                  except urllib.error.HTTPError as e:
+                      print('Telegram HTTP', e.code)
+                      ok = False
+                  except Exception as e:
+                      print('Telegram', type(e).__name__)
+                      ok = False
+                  sent += int(ok)
+                  print('Recipient', i, 'text', j, 'delivered' if ok else 'failed')
+          print('Texts delivered', str(sent) + '/' + str(len(ids)*len(texts)))
+          if sent != len(ids)*len(texts):
+              sys.exit(1)
+          PY
