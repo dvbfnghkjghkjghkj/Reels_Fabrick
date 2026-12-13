@@ -8,7 +8,7 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - name: Create one-time voice-transfer key
@@ -19,7 +19,7 @@ jobs:
           openssl pkey -in "$RUNNER_TEMP/roblox-keys/voice-private.pem" -pubout -out "$RUNNER_TEMP/roblox-keys/voice-public.pem"
       - uses: actions/upload-artifact@v4
         with:
-          name: roblox-002-voice-public-key
+          name: roblox-002-retry-voice-public-key
           path: ${{ runner.temp }}/roblox-keys/voice-public.pem
           retention-days: 1
       - uses: actions/setup-node@v4
@@ -28,32 +28,15 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg python3-cryptography
       - run: npm install --include=optional
       - run: node -e "require.resolve('@remotion/compositor-linux-x64-gnu')"
-      - name: Render three independent covers
-        run: |
-          for i in 1 2 3; do
-            npx remotion still src/roblox/extra-screw.tsx ExtraScrewCover$i covers/cover_0$i.png --frame=0 --scale=1 --gl=swangle
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: roblox-extra-screw-covers
-          path: covers/
-          retention-days: 7
-      - name: Render control frames for revised narration
-        run: |
-          for f in 30 180 300 425 550 690 770 865 1000 1090; do
-            npx remotion still src/roblox/extra-screw.tsx ExtraScrew checks/frame-$f.png --frame=$f --scale=0.5 --gl=swangle
-          done
-      - name: Render 28-shot Fast video
-        run: npx remotion render src/roblox/extra-screw.tsx ExtraScrew out/visual.mp4 --scale=0.5 --concurrency=2 --gl=swangle
       - name: Receive and decrypt authorized voice (no plaintext in repository)
         run: |
           set -euo pipefail
           for i in $(seq 1 90); do
             git fetch --quiet origin roblox/ben-a-motion-test
-            if git cat-file -e FETCH_HEAD:src/roblox/ep002-transfer/ready.json 2>/dev/null; then break; fi
+            if git cat-file -e FETCH_HEAD:src/roblox/ep002-retry-transfer/ready.json 2>/dev/null; then break; fi
             sleep 10
           done
-          git show FETCH_HEAD:src/roblox/ep002-transfer/ready.json > "$RUNNER_TEMP/roblox-keys/ready.json"
+          git show FETCH_HEAD:src/roblox/ep002-retry-transfer/ready.json > "$RUNNER_TEMP/roblox-keys/ready.json"
           python3 - <<'PY'
           import json, os, pathlib, subprocess, base64, hashlib
           from cryptography.hazmat.primitives import serialization, hashes
@@ -62,7 +45,7 @@ jobs:
           p=pathlib.Path(os.environ['RUNNER_TEMP'])/'roblox-keys'
           d=json.loads((p/'ready.json').read_text())
           assert str(d['run_id'])==os.environ['GITHUB_RUN_ID'], 'Wrong transfer run'
-          chunks=[subprocess.check_output(['git','show',f'FETCH_HEAD:src/roblox/ep002-transfer/part-{i:02}.txt']).strip() for i in range(d['parts'])]
+          chunks=[subprocess.check_output(['git','show',f'FETCH_HEAD:src/roblox/ep002-retry-transfer/part-{i:02}.txt']).strip() for i in range(d['parts'])]
           enc=base64.b64decode(b''.join(chunks), validate=True)
           key=serialization.load_pem_private_key((p/'voice-private.pem').read_bytes(),None)
           aes=key.decrypt(base64.b64decode(d['wrapped']),padding.OAEP(mgf=padding.MGF1(hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
@@ -72,6 +55,8 @@ jobs:
           print('Voice integrity confirmed; lossless FLAC received')
           PY
           ffprobe -v error -show_entries format=duration -of default=nw=1 "$RUNNER_TEMP/roblox-keys/voice.flac"
+      - name: Render 28-shot Fast video
+        run: npx remotion render src/roblox/extra-screw.tsx ExtraScrew out/visual.mp4 --scale=0.5 --concurrency=2 --gl=swangle
       - name: Mix approved voice, original music and sound effects
         run: |
           python3 src/roblox/extra-screw-sfx.py "$RUNNER_TEMP/roblox-keys/sfx.wav"
