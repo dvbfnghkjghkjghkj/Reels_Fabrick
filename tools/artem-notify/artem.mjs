@@ -1,6 +1,7 @@
 // Reels Fabrik. Run in the connected Codex environment with a live tools adapter.
 // The render session must include muxing and QC. Publish only verified outputs.
-export async function renderArtem(tools, {project, profile, attempt, start, finish, report = () => {}}) {
+import {deliverArtem} from "./client.mjs";
+export async function renderArtem(tools, {project, profile, attempt, start, finish, deliver, report = () => {}}) {
   if (!/^[A-Z0-9_-]{2,64}$/.test(project) || !['fast','full','balanced'].includes(profile)
       || !/^[a-zA-Z0-9_.-]{1,48}$/.test(attempt)) throw Error('Invalid public render identifiers');
   const repo = 'dvbfnghkjghkjghkj/Reels_Fabrick';
@@ -52,7 +53,15 @@ export async function renderArtem(tools, {project, profile, attempt, start, fini
     if(proc.exit_code!==0)throw Object.assign(Error('Render failed: '+proc.exit_code),{cancelled:[130,143].includes(proc.exit_code)});
     const file=await finish();
     if(!file?.success||!file.id||!file.verified)throw Error('QC or Drive verification failed');
-    await send('success');
+    if(deliver){
+      try{
+        const entry=await deliver(file);alerts.push(entry);report(entry);
+      }catch(error){
+        const entry={status:'package',delivery:'unverified',error:String(error.message)};
+        alerts.push(entry);report(entry);
+        return {file,alerts,deliveryFailed:true};
+      }
+    }else await send('success');
     return {file,alerts};
   } catch(e) {
     await send(e.cancelled?'cancelled':'failed');
@@ -62,11 +71,12 @@ export async function renderArtem(tools, {project, profile, attempt, start, fini
 
 // Default entry point for Fast and Full in the local render workspace.
 // Supply a trusted local shell command (render + mux) and absolute paths.
-export async function renderToDrive(tools, {project,profile,attempt,workdir,command,output,folder,report}) {
+export async function renderToDrive(tools, {project,profile,attempt,workdir,command,output,folder,packetScript,report}) {
   if(!output.startsWith('/')||!workdir.startsWith('/')||!folder||!command)throw Error('Missing local render parameters');
   const quote=s=>"'"+s.replaceAll("'","'\\''")+"'";
   const path=quote(output);
   return renderArtem(tools,{project,profile,attempt,report,
+    deliver:()=>deliverArtem(tools,{project,profile,attempt,output,workdir,packetScript,report}),
     start:()=>tools.exec_command({cmd:'set -e\ntest ! -e '+path+'\n'+command,workdir,yield_time_ms:500}),
     finish:async()=>{
       let result=await tools.exec_command({cmd:'set -e\nffmpeg -v error -xerror -i '+path+' -f null -\nffprobe -v error -show_streams -show_format -of json '+path,workdir,yield_time_ms:30000});
