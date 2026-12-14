@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Send Russian adaptation to existing Telegram recipients
+      - name: Send revised English script and Russian adaptation; report missing WAV
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -23,21 +23,26 @@ jobs:
           if not token or not ids or not all(re.fullmatch(r'-?\d+', x) for x in ids):
               sys.exit('Missing Telegram configuration')
           p = json.load(open('src/roblox/ep003-publication.json', encoding='utf-8'))
-          msg = p['episode'] + '\nРусский перевод сценария (до озвучки)\n\n' + p['translation']
+          messages = [
+              p['episode'] + '\nАнглийский текст для новой озвучки. Предыдущую версию не использовать.\n\n' + p['english'],
+              p['episode'] + '\nЛитературная русская адаптация\n\n' + p['translation'],
+              p['episode'] + '\n⚠️ Сценарий переработан. Правило двух литературных версий записано в SERIES_RULES.md v1.2. Для запуска рендера необходим новый WAV в утверждённом голосе. Видео ещё не готово.'
+          ]
           sent = 0
           for i, chat in enumerate(ids, 1):
-              try:
-                  req = urllib.request.Request('https://api.telegram.org/bot'+token+'/sendMessage', data=json.dumps({'chat_id':chat,'text':msg}).encode(), headers={'Content-Type':'application/json'})
-                  with urllib.request.urlopen(req,timeout=30) as r:
-                      ok=bool(json.load(r).get('ok'))
-              except urllib.error.HTTPError as e:
-                  print('Telegram HTTP',e.code)
-                  ok=False
-              except Exception as e:
-                  print('Telegram',type(e).__name__)
-                  ok=False
-              sent+=int(ok)
-              print('Recipient',i,'delivered' if ok else 'failed')
-          print('Delivered',str(sent)+'/'+str(len(ids)))
-          if sent!=len(ids): sys.exit(1)
+              for j, msg in enumerate(messages, 1):
+                  try:
+                      req = urllib.request.Request('https://api.telegram.org/bot'+token+'/sendMessage', data=json.dumps({'chat_id':chat,'text':msg}).encode(), headers={'Content-Type':'application/json'})
+                      with urllib.request.urlopen(req,timeout=30) as r:
+                          ok=bool(json.load(r).get('ok'))
+                  except urllib.error.HTTPError as e:
+                      print('Telegram HTTP',e.code)
+                      ok=False
+                  except Exception as e:
+                      print('Telegram',type(e).__name__)
+                      ok=False
+                  sent+=int(ok)
+                  print('Recipient',i,'message',j,'delivered' if ok else 'failed')
+          print('Delivered',str(sent)+'/'+str(len(ids)*len(messages)))
+          if sent!=len(ids)*len(messages): sys.exit(1)
           PY
