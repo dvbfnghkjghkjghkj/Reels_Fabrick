@@ -2,7 +2,7 @@ name: C++ 3D Hybrid benchmark
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: ['comic/altyn-cpp-fast']
     paths: ['.github/workflows/cpp-3d-hybrid.yml']
 permissions:
   contents: read
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [fast, full]
+        mode: [fast]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -33,8 +33,11 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y g++ ffmpeg
-          npm pkg set overrides.watchpack=2.4.4
-          npm install --package-lock=false
+          node -e 'const fs=require("fs"); const p=JSON.parse(fs.readFileSync("package.json")); p.overrides={...p.overrides,watchpack:"2.4.4"}; fs.writeFileSync("package.json",JSON.stringify(p,null,2));'
+          rm -f package-lock.json npm-shrinkwrap.json
+          npm view watchpack@2.4.4 version
+          npm install --package-lock=false --prefer-online --no-audit --no-fund
+          npm ls watchpack
       - name: Native portrait scene and Remotion
         run: python3 cpp-3d/benchmark.py ${{ matrix.mode }}
       - uses: actions/upload-artifact@v4
@@ -65,7 +68,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           failed=0
-          for mode in fast full; do
+          for mode in fast; do
             if [ -f "packages/cpp-hybrid-$mode/final.mp4" ]; then
               python3 cpp-3d/deliver.py "packages/cpp-hybrid-$mode" "$mode" || failed=1
             else
@@ -73,6 +76,6 @@ jobs:
             fi
           done
           if [ "$failed" -ne 0 ]; then
-            python3 cpp-3d/deliver.py error || true
+            python3 cpp-3d/deliver.py error
             exit 1
           fi
