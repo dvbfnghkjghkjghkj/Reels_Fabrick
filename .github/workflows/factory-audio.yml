@@ -1,0 +1,92 @@
+name: Reels Factory - Audio stage
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/factory-audio.yml'
+      - 'factory/requests/*.json'
+  workflow_dispatch:
+    inputs:
+      request_path:
+        description: 'factory/requests/EPISODE-REV.json or empty for smoke'
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Select exactly one immutable request
+        env:
+          REQUEST_PATH: ${{ inputs.request_path }}
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          python3 factory/audio/request.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install shared speech dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng build-essential cmake python3-venv python3-cryptography
+          npm pkg set overrides.watchpack=2.4.4
+          npm install --package-lock=false
+      - name: Initialize protected handoff
+        run: /usr/bin/python3 factory/audio/stage.py init
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factory-input-key
+          path: factory-result/runner-public-key.txt
+          retention-days: 1
+          if-no-files-found: error
+      - name: Receive and verify audio
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 factory/audio/stage.py receive
+      - name: Transcribe and validate timestamps
+        run: /usr/bin/python3 factory/audio/stage.py transcribe
+      - name: Save resumable stage result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-audio-state
+          path: factory-result/
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Remove private temporary files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/factory-audio" audio/words.json transcript
+  notification:
+    needs: audio
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Notify owner of audio-stage result
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RESULT: ${{ needs.audio.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.parse
+          token=os.environ['BOT_TOKEN'].strip()
+          chats=os.environ['CHAT_IDS'].replace(',',' ').split()
+          assert token and chats,'Missing Telegram configuration'
+          msg='Reels Fabrik / общий этап расшифровки WAV: '+os.environ['RESULT']+'\nЭто не рендер видео. '+os.environ['RUN_URL']
+          for chat in dict.fromkeys(chats):
+              req=urllib.request.Request('https://api.telegram.org/bot'+token+'/sendMessage',data=urllib.parse.urlencode({'chat_id':chat,'text':msg}).encode())
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as r: ok=json.load(r).get('ok') is True
+              except Exception: ok=False
+              if not ok: raise SystemExit('Telegram notification failed')
+          print('Audio stage notification confirmed')
+          PY
