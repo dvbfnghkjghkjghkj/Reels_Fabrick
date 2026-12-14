@@ -1,0 +1,60 @@
+name: ALTYN COMIC C++ FAST production
+on:
+  workflow_dispatch:
+  push:
+    branches: ['comic/altyn-cpp-fast']
+    paths: ['.github/workflows/altyn-cpp-production.yml']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ ffmpeg fonts-dejavu-core
+          node -e 'const fs=require("fs"); const p=JSON.parse(fs.readFileSync("package.json")); p.overrides={...p.overrides,watchpack:"2.4.4"}; fs.writeFileSync("package.json",JSON.stringify(p,null,2));'
+          rm -f package-lock.json npm-shrinkwrap.json
+          npm install --package-lock=false --prefer-online --no-audit --no-fund
+          npm ls watchpack
+      - name: Compile C++ and prove first scene, render nine scenes and Remotion montage
+        run: python3 cpp-3d/altyn-render.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: altyn-cpp-fast
+          path: cpp-output/
+          if-no-files-found: error
+          retention-days: 7
+  delivery:
+    needs: render
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: ${{ needs.render.result == 'success' }}
+        with:
+          name: altyn-cpp-fast
+          path: package
+      - name: Telegram delivery or error
+        if: ${{ always() }}
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -f package/final.mp4 ]; then
+            python3 cpp-3d/altyn-deliver.py package fast
+          else
+            python3 cpp-3d/altyn-deliver.py error
+            exit 1
+          fi
