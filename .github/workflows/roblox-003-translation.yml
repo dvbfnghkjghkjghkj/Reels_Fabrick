@@ -1,0 +1,43 @@
+name: ROBLOX-003 Russian translation
+on:
+  push:
+    branches: ['roblox/ben-a-motion-test']
+    paths: ['.github/workflows/roblox-003-translation.yml']
+permissions:
+  contents: read
+jobs:
+  deliver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send Russian adaptation to existing Telegram recipients
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.request, urllib.error
+          token = os.environ.get('BOT_TOKEN', '').strip()
+          ids = list(dict.fromkeys(x.strip() for x in os.environ.get('CHAT_IDS', '').split(',') if x.strip()))
+          if not token or not ids or not all(re.fullmatch(r'-?\d+', x) for x in ids):
+              sys.exit('Missing Telegram configuration')
+          p = json.load(open('src/roblox/ep003-publication.json', encoding='utf-8'))
+          msg = p['episode'] + '\nРусский перевод сценария (до озвучки)\n\n' + p['translation']
+          sent = 0
+          for i, chat in enumerate(ids, 1):
+              try:
+                  req = urllib.request.Request('https://api.telegram.org/bot'+token+'/sendMessage', data=json.dumps({'chat_id':chat,'text':msg}).encode(), headers={'Content-Type':'application/json'})
+                  with urllib.request.urlopen(req,timeout=30) as r:
+                      ok=bool(json.load(r).get('ok'))
+              except urllib.error.HTTPError as e:
+                  print('Telegram HTTP',e.code)
+                  ok=False
+              except Exception as e:
+                  print('Telegram',type(e).__name__)
+                  ok=False
+              sent+=int(ok)
+              print('Recipient',i,'delivered' if ok else 'failed')
+          print('Delivered',str(sent)+'/'+str(len(ids)))
+          if sent!=len(ids): sys.exit(1)
+          PY
