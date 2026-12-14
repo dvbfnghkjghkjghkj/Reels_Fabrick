@@ -1,0 +1,77 @@
+name: C++ 3D Hybrid benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cpp-3d-hybrid.yml']
+permissions:
+  contents: read
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [fast, full]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: petergpt/cpp-3d-styles
+          ref: 839fc738a85513fc7bd14fb36076029e3d6ac89f
+          path: cpp-upstream
+          sparse-checkout: |
+            examples/wet-enamel
+            LICENSE
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ ffmpeg
+          npm install
+      - name: Native portrait scene and Remotion
+        run: python3 cpp-3d/benchmark.py ${{ matrix.mode }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpp-hybrid-${{ matrix.mode }}
+          path: cpp-output/
+          if-no-files-found: error
+          retention-days: 7
+  delivery:
+    needs: render
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: cpp-3d/deliver.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cpp-hybrid-*
+          path: packages
+      - name: Deliver complete benchmark packages
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failed=0
+          for mode in fast full; do
+            if [ -f "packages/cpp-hybrid-$mode/final.mp4" ]; then
+              python3 cpp-3d/deliver.py "packages/cpp-hybrid-$mode" "$mode" || failed=1
+            else
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            python3 cpp-3d/deliver.py error || true
+            exit 1
+          fi
