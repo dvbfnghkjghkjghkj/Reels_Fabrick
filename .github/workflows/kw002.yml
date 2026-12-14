@@ -1,4 +1,4 @@
-name: Kwork 002 Fast
+name: Kwork 002 Full
 on:
   push:
     branches: ['artem/kwork-002-fast']
@@ -6,9 +6,9 @@ on:
 permissions:
   contents: read
 jobs:
-  fast:
+  full:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,7 +34,7 @@ jobs:
           sudo apt-get install -y ffmpeg g++
           cd movie
           npm ci --no-audit --no-fund
-      - name: C++20 and Remotion Fast
+      - name: C++20 and Remotion Full
         run: |
           cd movie
           bash render.sh
@@ -42,6 +42,6 @@ jobs:
         run: /usr/bin/python3 tools/artem-notify/kw002.py seal
       - uses: actions/upload-artifact@v4
         with:
-          name: kw002-fast
+          name: kw002-full
           path: out.bin
           retention-days: 2
