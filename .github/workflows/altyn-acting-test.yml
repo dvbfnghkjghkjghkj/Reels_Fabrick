@@ -1,0 +1,73 @@
+name: ALTYN six second acting test
+on:
+  push:
+    branches: ['comic/altyn-cpp-fast']
+    paths: ['.github/workflows/altyn-acting-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libcairo2-dev g++ ffmpeg fonts-dejavu-core
+          g++ -std=c++20 -O3 cpp-3d/altyn-acting-test.cpp -o /tmp/acting $(pkg-config --cflags --libs cairo)
+          mkdir -p acting-output
+          set -o pipefail
+          /tmp/acting | ffmpeg -hide_banner -loglevel error -y -f image2pipe -framerate 30 -i pipe:0 -c:v libx264 -pix_fmt yuv420p -movflags +faststart acting-output/final.mp4
+          ffmpeg -v error -xerror -i acting-output/final.mp4 -f null -
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate:format=duration -of json acting-output/final.mp4 > acting-output/metrics.json
+          python3 -c 'import json; d=json.load(open("acting-output/metrics.json")); assert abs(float(d["format"]["duration"])-6)<0.1; assert d["streams"][0]["width"]==540 and d["streams"][0]["height"]==960'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: altyn-acting-test
+          path: acting-output/
+          if-no-files-found: error
+  delivery:
+    needs: render
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        if: ${{ needs.render.result == 'success' }}
+        with:
+          name: altyn-acting-test
+          path: package
+      - name: Send test scene or error to existing Telegram
+        if: ${{ always() }}
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import os,re,json,subprocess,pathlib
+          token=os.environ['BOT_TOKEN']
+          ids=re.findall(r'-?\d+',os.environ['CHAT_IDS'])
+          assert token and ids, 'Telegram configuration missing'
+          url='https://api.telegram.org/bot'+token+'/'
+          p=pathlib.Path('package/final.mp4')
+          ok=True
+          for chat in ids:
+              msg='ALTYN — тест новой анимации, 6 секунд, без озвучки. '+os.environ['RUN_URL']
+              fields=['-F','chat_id='+chat]
+              if p.is_file():
+                  method='sendVideo'
+                  fields+=['-F','video=@'+str(p),'-F','caption='+msg]
+              else:
+                  method='sendMessage'
+                  fields+=['-F','text=ALTYN — ошибка тестового рендера. '+os.environ['RUN_URL']]
+              r=subprocess.run(['curl','-sS','--max-time','90',*fields,url+method],capture_output=True,text=True)
+              try: success=json.loads(r.stdout).get('ok',False)
+              except Exception: success=False
+              print('Telegram receipt:',success)
+              ok=ok and success
+          assert ok,'Telegram delivery incomplete'
+          assert p.is_file(),'Render failed; error notification sent'
+          PY
