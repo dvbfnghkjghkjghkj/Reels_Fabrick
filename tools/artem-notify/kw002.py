@@ -28,7 +28,7 @@ def receive():
 import zipfile
 if sys.argv[1]=='get':
  data=receive()
- if hashlib.sha256(data).hexdigest()!='8b57acd883a7a02cf10faad17900d9be4625a1efebfbb34f2f9349b539610866':raise ValueError('input digest mismatch')
+ if hashlib.sha256(data).hexdigest()!='48f5e263893d9c0764b1d723f6f97166f7cfa3ce13f796adc79c332de07a05df':raise ValueError('input digest mismatch')
  zipfile.ZipFile(io.BytesIO(data)).extractall('movie')
 else:
- Path('out.bin').write_bytes(seal(Path('movie/return.pub').read_bytes(),Path('movie/fast.mp4').read_bytes()))
+ Path('out.bin').write_bytes(seal(Path('movie/return.pub').read_bytes(),Path('movie/full.mp4').read_bytes()))
