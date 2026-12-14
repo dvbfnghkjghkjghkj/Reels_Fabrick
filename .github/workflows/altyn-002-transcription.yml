@@ -1,0 +1,66 @@
+name: ALTYN_COMIC_002 - Whisper transcription
+on:
+  workflow_dispatch:
+  push:
+    branches: ['comic/altyn-002-transcription']
+    paths: ['.github/workflows/altyn-002-transcription.yml']
+permissions:
+  contents: read
+concurrency:
+  group: altyn-002-transcription
+  cancel-in-progress: false
+jobs:
+  transcribe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg build-essential cmake
+      - run: |
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.overrides={...p.overrides,watchpack:"2.4.4"};fs.writeFileSync("package.json",JSON.stringify(p));'
+          rm -f package-lock.json npm-shrinkwrap.json
+          npm install --package-lock=false --no-audit --no-fund
+      - name: Validate original WAV
+        run: |
+          ffprobe -v error -show_format -show_streams comic/altyn-002/voice.wav
+          python3 -c 'import wave; w=wave.open("comic/altyn-002/voice.wav"); assert abs(w.getnframes()/w.getframerate()-44.32)<0.05'
+      - name: Whisper word timestamps
+        run: node tools/audio-to-script.mjs comic/altyn-002/voice.wav ru
+      - name: Verify and expose transcript
+        run: |
+          python3 - <<'PY'
+          import json,math
+          w=json.load(open('transcript/words.json'))
+          assert len(w)>10
+          assert all(x['t'].strip() and math.isfinite(x['s']) and math.isfinite(x['e']) and 0<=x['s']<=x['e']<=44.5 for x in w)
+          assert all(a['s']<=b['s'] for a,b in zip(w,w[1:]))
+          print(json.dumps(w,ensure_ascii=False))
+          print(open('transcript/full.txt').read())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: altyn-002-transcript
+          path: transcript/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Notify failure
+        if: failure() || cancelled()
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          for chat in os.environ['CHAT_IDS'].replace(',',' ').split():
+              payload=json.dumps({'chat_id':chat,'text':'ALTYN_COMIC_002: ошибка или отмена расшифровки Whisper. Подробности: '+os.environ['RUN_URL']}).encode()
+              req=urllib.request.Request('https://api.telegram.org/bot'+os.environ['BOT_TOKEN']+'/sendMessage',data=payload,headers={'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as r: assert json.load(r)['ok']
+              except Exception: raise SystemExit('Telegram notification failed')
+          PY
