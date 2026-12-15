@@ -1,4 +1,4 @@
-name: AI NEWS 004 Fast v2
+name: AI NEWS 004 Fast v3
 on:
   push:
     branches: ['nero/ai-news-004-fast']

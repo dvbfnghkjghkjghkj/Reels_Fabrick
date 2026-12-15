@@ -19,7 +19,7 @@ def artifact(prefix,seconds):
 if sys.argv[1]=='seal':
     a=artifact('ai004-delivery-key-',120)
     peer=bytes.fromhex(a['name'].removeprefix('ai004-delivery-key-'))
-    ret=bytes.fromhex('1d8e2743dd0eeaf74df7b83dae43d06b62a1b2c332147975c54f74fc54493018')
+    ret=bytes.fromhex('37ba894247451793a17b5195656725d0f8ff32ce9e2925ad0d24aae13b214a79')
     names=['final.mp4','publication.json','metrics.json','cover_01.png','cover_02.png','cover_03.png']
     o=io.BytesIO()
     with zipfile.ZipFile(o,'w',zipfile.ZIP_DEFLATED) as z:

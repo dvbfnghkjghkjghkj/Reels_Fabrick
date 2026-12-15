@@ -1,7 +1,7 @@
 import json,os,pathlib,subprocess,sys
 token=os.environ.get('BOT_TOKEN','');ids=list(dict.fromkeys(os.environ.get('CHAT_IDS','').replace(',',' ').split()))
 assert token and ids
-label='AI_NEWS_004 / Fast — черновик'
+label='AI_NEWS_004 / Fast v3 — исправленная анимация'
 url=os.environ['RUN_URL']
 def send(method,chat,fields):
     cmd=['curl','-sS','--max-time','180','-X','POST','https://api.telegram.org/bot'+token+'/'+method,'-F','chat_id='+chat]

@@ -10,7 +10,7 @@ subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(v),'-f','null','-'],che
 bounds=json.loads(pathlib.Path('ai-news-004/public/timing.json').read_text())['bounds']
 font='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 for i,(scene,title,tag) in enumerate([(0,['ДОСТАТОЧНО','ЗНАТЬ РУССКИЙ'],'КОД УСТУПАЕТ МЕСТО ЗАПРОСУ'),(2,['ПРИЛОЖЕНИЕ','ИЗ ОДНОЙ ФРАЗЫ'],'GROK BUILD'),(5,['ЧТО ТЫ','СОЗДАШЬ?'],'НОВЫЙ ЯЗЫК КОМПЬЮТЕРОВ')],1):
-    frame=cmd('ffmpeg','-v','error','-ss',str((bounds[scene]+bounds[scene+1])/2),'-i','ai-news-004/public/native.mp4','-frames:v','1','-vf','scale=1080:1920','-f','image2pipe','-vcodec','png','-')
+    frame=cmd('ffmpeg','-v','error','-ss',str(bounds[scene]+.88*(bounds[scene+1]-bounds[scene])),'-i',str(v),'-frames:v','1','-vf','scale=1080:1920','-f','image2pipe','-vcodec','png','-')
     import io
     im=Image.open(io.BytesIO(frame)).convert('RGB');d=ImageDraw.Draw(im)
     d.rectangle((0,0,1080,490),fill=(9,20,37));d.rectangle((0,1390,1080,1920),fill=(9,20,37))
