@@ -1,4 +1,4 @@
-name: Artem Chip Fast
+name: Artem 2027 Prism Fast
 on:
   push:
     branches: ['artem/neon-2027-10s']
