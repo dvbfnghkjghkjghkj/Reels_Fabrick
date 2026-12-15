@@ -1,0 +1,85 @@
+name: AI NEWS 004 Fast
+on:
+  push:
+    branches: ['nero/ai-news-004-fast']
+    paths: ['.github/workflows/ai-news-004-fast.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: test "$(git hash-object tools/artem-notify/packet.py)" = d59910338248eb01d7ebd126858180fbbdc20672
+      - id: key
+        run: /usr/bin/python3 tools/artem-notify/packet.py init
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai004-input-key-${{ steps.key.outputs.pub }}
+          path: public.txt
+          retention-days: 1
+      - name: Receive private WAV
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 ai-news-004/receive.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg g++ cmake python3-pil fonts-dejavu-core
+      - name: C++20 and Remotion Fast
+        run: bash ai-news-004/render.sh
+      - name: Seal verified output
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 ai-news-004/exchange.py seal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai004-delivery-packet
+          path: sealed/delivery.bin
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai004-private-return
+          path: sealed/return.bin
+          retention-days: 2
+          if-no-files-found: error
+  delivery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 42
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/artem-notify
+            ai-news-004
+      - run: test "$(git hash-object tools/artem-notify/packet.py)" = d59910338248eb01d7ebd126858180fbbdc20672
+      - id: key
+        run: /usr/bin/python3 tools/artem-notify/packet.py init
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai004-delivery-key-${{ steps.key.outputs.pub }}
+          path: public.txt
+          retention-days: 1
+      - name: Receive and verify encrypted output
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 ai-news-004/exchange.py open
+      - name: Deliver complete package
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: /usr/bin/python3 ai-news-004/deliver.py success
+      - name: Report render or transport error
+        if: ${{ failure() || cancelled() }}
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: /usr/bin/python3 ai-news-004/deliver.py error
