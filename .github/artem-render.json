@@ -1,6 +1,6 @@
 {
-  "project": "ARTEM_NEON_10S",
+  "project": "ARTEM_NEON_V2",
   "profile": "fast",
   "status": "started",
-  "attempt": "audio-v1"
+  "attempt": "actor-v2"
 }
