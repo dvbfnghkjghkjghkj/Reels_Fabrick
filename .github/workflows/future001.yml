@@ -1,0 +1,47 @@
+name: Artem 2027 Fast
+on:
+  push:
+    branches: ['artem/future-2027-001-fast']
+    paths: ['.github/workflows/future001.yml']
+permissions:
+  contents: read
+jobs:
+  fast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/artem-notify
+      - id: key
+        run: /usr/bin/python3 tools/artem-notify/packet.py init
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artem-key-${{ steps.key.outputs.pub }}
+          path: public.txt
+          retention-days: 1
+      - name: Fetch verified input
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 tools/artem-notify/future001.py get
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg g++ libcairo2
+          cd movie
+          npm ci --no-audit --no-fund
+      - name: C++20 and Remotion Fast
+        run: |
+          cd movie
+          bash render.sh
+      - name: Encrypt master
+        run: /usr/bin/python3 tools/artem-notify/future001.py seal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: future001-fast
+          path: out.bin
+          retention-days: 2
