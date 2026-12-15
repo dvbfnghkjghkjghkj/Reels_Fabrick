@@ -1,4 +1,4 @@
-name: AI NEWS 004 Fast
+name: AI NEWS 004 Fast v2
 on:
   push:
     branches: ['nero/ai-news-004-fast']
@@ -71,13 +71,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: /usr/bin/python3 ai-news-004/exchange.py open
       - name: Deliver complete package
+        id: delivery
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: /usr/bin/python3 ai-news-004/deliver.py success
       - name: Report render or transport error
-        if: ${{ failure() || cancelled() }}
+        if: ${{ (failure() || cancelled()) && steps.delivery.outcome != 'failure' }}
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}

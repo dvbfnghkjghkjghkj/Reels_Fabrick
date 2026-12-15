@@ -11,12 +11,15 @@ def artifact(prefix,seconds):
         a=[x for x in d['artifacts'] if x['name'].startswith(prefix) and not x['expired']]
         if len(a)==1:return a[0]
         if len(a)>1:raise ValueError('Ambiguous artifact')
+        if prefix=='ai004-delivery-packet':
+            jobs=json.loads(request(f'https://api.github.com/repos/{repo}/actions/runs/{run}/jobs?per_page=100'))['jobs']
+            if any(j['name']=='render' and j['status']=='completed' and j['conclusion']!='success' for j in jobs):raise RuntimeError('Render failed; no delivery packet')
         time.sleep(5)
     raise TimeoutError('Missing artifact '+prefix)
 if sys.argv[1]=='seal':
     a=artifact('ai004-delivery-key-',120)
     peer=bytes.fromhex(a['name'].removeprefix('ai004-delivery-key-'))
-    ret=bytes.fromhex('5d100e01cc17215239570f21c673d280682a0ea01c71049a262e88e79e654072')
+    ret=bytes.fromhex('1d8e2743dd0eeaf74df7b83dae43d06b62a1b2c332147975c54f74fc54493018')
     names=['final.mp4','publication.json','metrics.json','cover_01.png','cover_02.png','cover_03.png']
     o=io.BytesIO()
     with zipfile.ZipFile(o,'w',zipfile.ZIP_DEFLATED) as z:
@@ -28,7 +31,17 @@ if sys.argv[1]=='seal':
     print('Encrypted output',len(b),hashlib.sha256(b).hexdigest())
 else:
     a=artifact('ai004-delivery-packet',2100)
-    with zipfile.ZipFile(io.BytesIO(request(a['archive_download_url']))) as z:
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,req,fp,code,msg,headers,newurl):return None
+    opener=urllib.request.build_opener(NoRedirect())
+    req=urllib.request.Request(a['archive_download_url'],headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+    try:
+        with opener.open(req,timeout=30) as resp:archive=resp.read()
+    except urllib.error.HTTPError as ex:
+        if ex.code not in (301,302,303,307,308):raise
+        url=ex.headers['Location'];assert url.startswith('https://')
+        with urllib.request.urlopen(url,timeout=120) as resp:archive=resp.read()
+    with zipfile.ZipFile(io.BytesIO(archive)) as z:
         assert z.namelist()==['delivery.bin'];b=z.read('delivery.bin')
     p=tmp/'key.bin';k=X25519PrivateKey.from_private_bytes(p.read_bytes());p.unlink()
     d=unseal(k,b);assert len(d)<74_000_000
