@@ -1,0 +1,59 @@
+name: NERO Terminal synthetic transfer pilot
+on:
+  push:
+    branches: ['nero/transfer-pilot-20261215']
+    paths: ['.github/workflows/nero-transfer-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: nero-pilot
+      - name: Verify uploaded archive
+        run: python3 nero-pilot/verify.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install render prerequisites
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg g++
+      - name: Render C++ and Remotion Fast
+        run: bash nero-pilot/render.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nero-transfer-pilot-fast
+          path: pilot-output/
+          if-no-files-found: error
+          retention-days: 2
+  delivery:
+    needs: render
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: cpp-3d/deliver.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        if: ${{ needs.render.result == 'success' }}
+        with:
+          name: nero-transfer-pilot-fast
+          path: result
+      - name: Deliver synthetic test only
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -f result/final.mp4 ]; then
+            python3 cpp-3d/deliver.py result fast
+          else
+            python3 cpp-3d/deliver.py error
+            exit 1
+          fi
