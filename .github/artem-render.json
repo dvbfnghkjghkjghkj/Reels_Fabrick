@@ -1,6 +1,6 @@
 {
-  "project": "ARTEM_NEON_V2",
+  "project": "ARTEM_CHIP_10S",
   "profile": "fast",
   "status": "started",
-  "attempt": "actor-v2"
+  "attempt": "chip-v3"
 }
