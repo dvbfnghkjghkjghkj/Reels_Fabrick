@@ -1,0 +1,37 @@
+name: NERO secure synthetic roundtrip
+on:
+  push:
+    branches: ['nero/secure-transfer-20261215']
+    paths: ['.github/workflows/nero-secure-transfer.yml']
+permissions:
+  contents: read
+jobs:
+  exchange:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/artem-notify
+            nero-secure
+      - name: Verify reviewed crypto module
+        run: test "$(git hash-object tools/artem-notify/packet.py)" = d59910338248eb01d7ebd126858180fbbdc20672
+      - id: key
+        run: /usr/bin/python3 tools/artem-notify/packet.py init
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nero-secure-key-${{ steps.key.outputs.pub }}
+          path: public.txt
+          retention-days: 1
+      - name: Receive verified encrypted synthetic archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 nero-secure/receive.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nero-secure-return
+          path: secure-output/
+          if-no-files-found: error
+          retention-days: 2
