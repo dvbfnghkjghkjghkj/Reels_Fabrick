@@ -1,6 +1,6 @@
 {
-  "project": "ARTEM_CHIP_10S",
+  "project": "ARTEM_2027_PRISM",
   "profile": "fast",
   "status": "started",
-  "attempt": "chip-v3"
+  "attempt": "prism-v1"
 }
