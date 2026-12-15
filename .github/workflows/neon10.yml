@@ -1,4 +1,4 @@
-name: Artem Neon Fast
+name: Artem Neon Fast v2
 on:
   push:
     branches: ['artem/neon-2027-10s']
