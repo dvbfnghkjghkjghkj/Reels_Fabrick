@@ -138,89 +138,86 @@ static void spareNib(Anatomy::Actor& s,Basis b,float scale=1.f){
            Ink(0x35383c,GRAPHITE),72);
 }
 
-static void appendHand(Anatomy::Actor& dst,const Anatomy::Actor& local,const Basis& b){
-    dst.tris.reserve(dst.tris.size()+local.tris.size());
-    for(const Face& src:local.tris){
-        Face f=src;
-        f.p=b.at(src.p); f.q=b.at(src.q); f.r=b.at(src.r);
-        f.n=b.dir(src.n); f.l=b.dir(src.l); f.k=b.dir(src.k);
-        dst.tris.push_back(f);
-    }
-}
-
-static Anatomy::Actor handLocal;
 static A::Cup handRig;
-static bool handReady=false;
-static void prepareHand(){
-    if(handReady)return;
-    handLocal.spans=true;
-    handRig.sculpt(handLocal,Basis{},.64f);
-    handReady=true;
+static void grip(Anatomy::Actor& s,const Basis& b,float axial,float loosen){
+    Basis g=b.shift(V(0,axial,0));
+    auto p=[&](float x,float y,float z){return g.at(x,y,z);};
+    s.skin=Ink(0xc9a18b,Anatomy::SKIN);
+    s.crease=Ink(0x986952,Anatomy::JOINT);
+    s.nail=Ink(0xe4b6a5,Anatomy::NAIL);
+    // Palm and forearm share one wrist; the forearm continues beyond the crop.
+    Basis wrist{p(1.02f,.02f,0),-g.x,g.z,g.y};
+    s.palm(wrist,.87f,.035f);
+    s.bulb(g,V(.53f,.12f,-.015f),V(.31f,.29f,.19f),s.skin,36,26);
+    s.grid(44,30,[&](float u,float v){
+        float a=tau*u;
+        float x=.91f+2.55f*v;
+        float r=.17f+.105f*ease(0,1,v);
+        return p(x,.02f+.10f*v+r*1.12f*cosf(a),r*sinf(a));
+    },s.skin,true);
+    Ink sleeve(0x344653,CONTACT);
+    s.grid(44,26,[&](float u,float v){
+        float a=tau*u,r=.225f+.105f*v;
+        return p(1.48f+2.25f*v,.04f+.10f*v+r*1.12f*cosf(a),r*sinf(a));
+    },sleeve,true);
+    // Opposed thumb and index pads have a common cylinder as their contact constraint.
+    float gap=.18f+.025f*loosen;
+    s.finger(p(.61f,.17f,-.09f),p(.43f,.29f,-.20f),
+             p(.21f,.24f,-.22f),p(.018f,.14f,-gap),-g.z,.108f,.65f,true);
+    s.finger(p(.45f,.23f,.12f),p(.30f,.29f,.25f),
+             p(.10f,.26f,.26f),p(.018f,.19f,gap),g.z,.102f,.65f);
+    s.finger(p(.44f,.035f,.15f),p(.30f,-.01f,.26f),
+             p(.10f,-.085f,.24f),p(.015f,-.15f,gap),g.z,.105f,.58f);
+    s.finger(p(.48f,-.18f,.12f),p(.34f,-.26f,.25f),
+             p(.18f,-.35f,.25f),p(.15f,-.40f,.13f),g.z,.093f,.2f);
+    s.finger(p(.53f,-.35f,.075f),p(.40f,-.43f,.19f),
+             p(.29f,-.51f,.20f),p(.24f,-.54f,.10f),g.z,.078f,.15f);
 }
 
 static Frame shotErase(int w,int h,float t,int ss){
-    prepareHand();
     Anatomy::Actor s;s.spans=true;
-    paper(s);
-    float write=ease(.16f,1.42f,t);
-    float erase=ease(2.05f,4.72f,t);
-    float flip=ease(1.28f,1.98f,t);
-    float targetX=t<1.55f?mix(-.55f,.55f,write):mix(.55f,-.55f,erase);
-    Basis hand;
-    hand.p=V(targetX-.62f,1.10f,-1.36f);
-    hand.x=V(1,0,0);
-    hand.y=V(0,.7071068f,.7071068f);
-    hand.z=V(0,-.7071068f,.7071068f);
-    handRig.hand=hand;
-    appendHand(s,handLocal,hand);
-
-    Basis b;
-    b.p=hand.at(V(.62f,.20f,0));
-    b.x=hand.x;
-    b.y=rotate(-hand.z,hand.x,pi*flip);
-    b.z=unit(cross(b.x,b.y));
+    paper(s,12.f,12.f);
+    float write=ease(.10f,1.30f,t),erase=ease(2.15f,4.55f,t);
+    float flip=ease(1.35f,2.04f,t);
+    float stroke=t<1.6f?write:1.f-erase;
+    float rub=sin(t*19.f)*.052f*ease(2.15f,2.4f,t)*(1-ease(4.3f,4.55f,t));
+    V target(-.65f+1.30f*stroke+rub,.006f,.04f*sinf(pi*stroke));
+    V initial=unit(V(.20f,.88f,-.43f));
+    V pivot=unit(X-initial*dot(X,initial));
+    V axis=rotate(initial,pivot,pi*flip);
+    float axial=mix(-1.82f,1.73f,flip);
+    V centre=target-axis*axial;
+    // Keep the entire pencil above the paper during the reversal.
+    centre.y=max(-axis.y*(-1.82f),-axis.y*1.73f)+.008f+.40f*sinf(pi*flip);
+    Basis b{centre,pivot,axis,unit(cross(pivot,axis))};
     pencil(s,b);
+    grip(s,b,mix(-.83f,.77f,flip),sinf(pi*flip));
 
-    // Graphite line is laid down by the writing point, then lightened only
-    // after the built-in eraser has physically crossed each section.
-    constexpr int SEG=52;
-    for(int i=0;i<SEG;i++){
-        float u0=float(i)/SEG,u1=float(i+1)/SEG,um=(u0+u1)*.5f;
-        if(t<1.55f && um>write)continue;
-        float visible=1.f;
-        if(t>1.85f){
-            float frontier=1.f-erase;
-            visible=1.f-ease(frontier-.055f,frontier+.055f,um);
-        }
-        if(visible<.015f)continue;
-        V a(-.55f+1.10f*u0,.0045f,.025f*sinf(pi*u0));
-        V c(-.55f+1.10f*u1,.0045f,.025f*sinf(pi*u1));
-        s.wire(1,7,[&](float v){return mix(a,c,v);},.0034f*max(.18f,visible),
-               Ink(V(.19f,.19f,.20f)*visible,GRAPHITE));
+    // Continuous graphite deposit; removed only behind the eraser contact.
+    float end=write;
+    if(t>=1.35f)end=1.f-erase;
+    for(int i=0;i<100;i++){
+        float a=float(i)/100.f,c=min(float(i+1)/100.f,end);
+        if(c<=a)continue;
+        float x0=-.65f+1.30f*a,x1=-.65f+1.30f*c;
+        float z0=.04f*sinf(pi*a),z1=.04f*sinf(pi*c);
+        float r=.008f+.003f*randf(i+15);
+        s.quad(V(x0,.003f,z0-r),V(x1,.003f,z1-r),V(x1,.003f,z1+r),V(x0,.003f,z0+r),Ink(0x64636a,CONTACT));
     }
-
-    // Fine graphite crumbs gather beside the rubbing contact; their positions
-    // drift with the motion rather than appearing as a graphic wipe.
-    if(t>2.05f){
-        float x=mix(.55f,-.55f,erase);
-        float z=.025f*sinf(pi*(1.f-erase));
-        for(int i=0;i<26;i++){
-            float seed=float(i);
-            float age=.25f+.75f*randf(i+43);
-            float dx=(randf(i+17)-.5f)*(.035f+.11f*age);
-            float dz=(randf(i+71)-.5f)*(.028f+.09f*age);
-            float yy=.008f+.035f*age;
-            float radius=.0025f+.0035f*randf(i+101);
-            s.bulb(Basis{},V(x+dx,yy,z+dz),V(radius,radius*.7f,radius),Ink(0x777777,DUST),8,5);
+    if(t>2.15f && t<4.8f){
+        for(int i=0;i<24;i++){
+            float dx=(randf(i+17)-.5f)*.16f;
+            float dz=(randf(i+71)-.5f)*.11f;
+            float r=.003f+.003f*randf(i+101);
+            s.bulb(Basis{},V(target.x+dx,r,target.z+dz),V(r,r*.6f,r),Ink(0x99928a,DUST),8,5);
         }
     }
-
     Camera cam;
-    V aim=V(.02f+.07f*sinf(t*.65f),.63f,0.02f);
-    cam.look(aim+V(.22f,2.92f,5.35f),aim,43.5f,-.018f);
+    V aim=V(.30f+.16f*target.x,.91f,.02f);
+    cam.look(aim+V(.15f,2.35f,4.30f),aim,34.f,-.035f);
     Sun sun={unit(V(-.56f,1.f,.42f)),O,5.9f,900,.0008f,200};
     ProductShader shader{s,handRig,sun.dir};
-    return finish(expose(s,cam,sun,w,h,shader,ss,.0045f),.045f,.035f,.0025f,.92f,.72f);
+    return finish(expose(s,cam,sun,w,h,shader,ss,.0035f),.035f,.035f,.002f,.92f,.72f);
 }
 
 static Frame shotKit(int w,int h,float t,int ss){
@@ -235,7 +232,7 @@ static Frame shotKit(int w,int h,float t,int ss){
     float u=sat(t/4.f);
     V aim=V(.06f*(u-.5f),.15f,.22f);
     Camera cam;
-    cam.look(aim+V(-.30f+.52f*u,2.72f,5.15f-.12f*u),aim,48.f,-.022f+.035f*u);
+    cam.look(aim+V(-.30f+.52f*u,3.8f,3.2f-.12f*u),aim,40.f,-.022f+.035f*u);
     Sun sun={unit(V(-.56f,1.f,.42f)),O,5.9f,900,.0008f,200};
     ProductShader shader{s,handRig,sun.dir};
     return finish(expose(s,cam,sun,w,h,shader,ss,.006f),.055f,.045f,.0025f,.92f,.72f);
