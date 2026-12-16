@@ -41,7 +41,7 @@ struct ProductShader {
         float edge=1.f-a.nv;
         float soft=stripLight(ref,-2.48f,.54f,.225f,2.4f,.12f);
         float cool=stripLight(ref,1.67f,.27f,.249f,2.01f,.15f);
-        float top=stripLight(rx(ref,1.52f),-.1f,.16f,1.84f,.254f,.16f);
+        float top=stripLight(rotate(ref,X,1.52f),-.1f,.16f,1.84f,.254f,.16f);
         float dark=stripLight(ref,-.64f,.28f,.21f,.97f,.2f);
 
         if(m==PAPER){
