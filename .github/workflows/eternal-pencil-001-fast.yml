@@ -109,3 +109,10 @@ jobs:
           CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 eternal-pencil-001/deliver.py error
+      - name: Notify Telegram about failed or cancelled delivery
+        if: ${{ failure() || cancelled() }}
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 eternal-pencil-001/deliver.py error

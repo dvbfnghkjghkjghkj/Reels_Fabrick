@@ -25,7 +25,7 @@ try:
   for i,path in enumerate(files[1:],1):
    send("sendDocument",chat,{"document":path,"caption":label+" / обложка "+str(i)});receipts.append("cover_"+str(i))
  print("Confirmed elements:",len(receipts),"of",7*len(ids))
-except Exception:
- try:notify(label+" — доставка неполная; подтверждено элементов: "+str(len(receipts))+"/"+str(7*len(ids))+". Проверь запуск перед повторной отправкой. "+run_url)
- except Exception:pass
- raise SystemExit("Telegram package incomplete")
+except Exception as exc:
+ print("Telegram package incomplete; confirmed elements:",len(receipts),"of",7*len(ids),file=sys.stderr)
+ print("Delivery error:",repr(exc),file=sys.stderr)
+ raise
