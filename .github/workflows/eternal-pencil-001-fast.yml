@@ -1,0 +1,111 @@
+name: ETERNAL_PENCIL_001 Fast
+on:
+  push:
+    branches: [eternal-pencil-001-fast]
+    paths:
+      - 'eternal-pencil-001/**'
+      - '.github/workflows/eternal-pencil-001-fast.yml'
+permissions:
+  contents: read
+concurrency:
+  group: eternal-pencil-001-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: petergpt/cpp-3d-styles
+          ref: 839fc738a85513fc7bd14fb36076029e3d6ac89f
+          path: cpp-upstream
+          sparse-checkout: |
+            skills/code-to-video-cpp/library/source/77
+            skills/code-to-video-cpp/library/source/127c
+            LICENSE
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install existing build tools and Remotion dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ ffmpeg
+          npm pkg set overrides.watchpack=2.4.4
+          npm install --package-lock=false --no-audit --no-fund
+      - id: mode
+        name: Read production stage
+        run: |
+          mode="$(cat eternal-pencil-001/run-mode.txt | tr -d '\r\n')"
+          case "$mode" in motion-test|fast) ;; *) echo "Invalid run mode"; exit 1;; esac
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Production stage: $mode"
+      - name: Render C++ 3D scenes
+        run: python3 eternal-pencil-001/render.py "${{ steps.mode.outputs.mode }}"
+      - name: Create original sound design
+        if: ${{ steps.mode.outputs.mode == 'fast' }}
+        run: python3 eternal-pencil-001/make_audio.py
+      - name: Render Remotion Fast video
+        if: ${{ steps.mode.outputs.mode == 'fast' }}
+        run: npx remotion render eternal-pencil-001/index.jsx EternalPencilFast eternal-pencil-001/output/final.mp4 --codec=h264 --crf=18 --log=error
+      - name: Render three independent vertical covers
+        if: ${{ steps.mode.outputs.mode == 'fast' }}
+        run: |
+          npx remotion still eternal-pencil-001/index.jsx CoverEraser eternal-pencil-001/output/cover_01.png --log=error
+          npx remotion still eternal-pencil-001/index.jsx CoverTips eternal-pencil-001/output/cover_02.png --log=error
+          npx remotion still eternal-pencil-001/index.jsx CoverHero eternal-pencil-001/output/cover_03.png --log=error
+      - name: Verify final MP4 and covers
+        if: ${{ steps.mode.outputs.mode == 'fast' }}
+        run: python3 eternal-pencil-001/verify.py
+      - name: Include upstream attribution and source
+        if: ${{ always() }}
+        run: |
+          mkdir -p eternal-pencil-001/output
+          cp cpp-upstream/LICENSE eternal-pencil-001/output/UPSTREAM-LICENSE.txt
+          cp eternal-pencil-001/scene.cpp eternal-pencil-001/output/scene.cpp
+          cp eternal-pencil-001/storyboard.md eternal-pencil-001/output/storyboard.md
+          cp eternal-pencil-001/README.md eternal-pencil-001/output/README.md
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: eternal-pencil-001-${{ steps.mode.outputs.mode }}-package
+          path: eternal-pencil-001/output/
+          if-no-files-found: warn
+          retention-days: 7
+  delivery:
+    needs: render
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: eternal-pencil-001/deliver.py
+          sparse-checkout-cone-mode: false
+      - name: Download completed Fast package
+        if: ${{ needs.render.result == 'success' && needs.render.outputs.mode == 'fast' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: eternal-pencil-001-fast-package
+          path: package
+      - name: Deliver video, three YouTube texts and three covers
+        if: ${{ needs.render.result == 'success' && needs.render.outputs.mode == 'fast' }}
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 eternal-pencil-001/deliver.py package fast
+      - name: Notify Telegram about failed or cancelled render
+        if: ${{ needs.render.result != 'success' }}
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 eternal-pencil-001/deliver.py error

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <vector>
+#include <string>
 
 enum Material { PAPER=1, BLACK_METAL=2, CHROME=3, RUBBER=4, GRAPHITE=5, SLOT=6, DUST=7, CONTACT=8 };
 
