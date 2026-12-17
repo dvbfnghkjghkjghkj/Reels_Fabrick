@@ -1,0 +1,105 @@
+name: Gemini Titanium — Fast visual draft
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/gemini-titanium-fast.yml'
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install system tools and project dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          npm pkg set overrides.watchpack=2.4.4
+          npm install --package-lock=false
+      - name: Type-check project source
+        run: npx tsc --noEmit
+      - name: Render 50-second Fast visual draft
+        run: |
+          mkdir -p out
+          npx remotion render src/ai-news/GeminiTitaniumFast.tsx GeminiTitaniumFast out/final.mp4 --codec=h264 --crf=24 --concurrency=2 --gl=swangle
+          for n in 1 2 3; do
+            npx remotion still src/ai-news/GeminiTitaniumFast.tsx GeminiCover$n out/cover_0$n.png --gl=swangle
+          done
+          cp src/ai-news/publication.json out/publication.json
+      - name: Validate video and cover files
+        run: |
+          set -e
+          ffmpeg -v error -xerror -i out/final.mp4 -f null -
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          root=pathlib.Path('out')
+          p=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(root/'final.mp4')]))
+          v=next(x for x in p['streams'] if x['codec_type']=='video')
+          assert (v['width'],v['height'])==(540,960),v
+          assert v['r_frame_rate']=='30/1',v
+          assert 49.8 <= float(p['format']['duration']) <= 50.2,p['format']
+          assert not any(x['codec_type']=='audio' for x in p['streams']), 'This is intentionally a silent visual draft pending owner WAV'
+          for i in range(1,4):
+              q=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(root/f'cover_0{i}.png')]))
+              s=q['streams'][0]
+              assert (s['width'],s['height'])==(1080,1920),s
+          print('VALIDATED: 540x960 30fps 50s silent visual draft; three 1080x1920 covers')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gemini-titanium-fast-visual-draft
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+  deliver:
+    needs: render
+    if: ${{ always() && needs.render.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: src/ai-news/deliver.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: gemini-titanium-fast-visual-draft
+          path: out
+      - name: Deliver draft and publication package to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python3 src/ai-news/deliver.py out
+  notify-failure:
+    needs: [render, deliver]
+    if: ${{ always() && (needs.render.result != 'success' || needs.deliver.result != 'success') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Report failure to Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RENDER_RESULT: ${{ needs.render.result }}
+          DELIVERY_RESULT: ${{ needs.deliver.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import os,urllib.request,urllib.parse
+          token=os.environ.get('BOT_TOKEN','')
+          chats=[x.strip() for x in os.environ.get('CHAT_IDS','').split(',') if x.strip()]
+          if not token or not chats: raise SystemExit('Telegram credentials unavailable; report this run in the production chat')
+          msg='❌ REELS FABRIK · GEMINI TITANIUM · FAST\nRender: '+os.environ['RENDER_RESULT']+'\nDelivery: '+os.environ['DELIVERY_RESULT']+'\n'+os.environ['RUN_URL']
+          for chat in chats:
+              data=urllib.parse.urlencode({'chat_id':chat,'text':msg}).encode()
+              req=urllib.request.Request('https://api.telegram.org/bot'+token+'/sendMessage',data=data)
+              with urllib.request.urlopen(req,timeout=30) as r:
+                  if '"ok":true' not in r.read().decode(): raise SystemExit('Telegram notification rejected')
+          PY
