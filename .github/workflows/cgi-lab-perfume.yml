@@ -29,8 +29,11 @@ jobs:
         run: |
           mkdir -p "$FRAME_DIR" output
           blender -b -t 4 --python cgi-lab/perfume/scene.py
+          count=$(find "$FRAME_DIR" -maxdepth 1 -name 'frame_*.png' | wc -l)
+          test "$count" -eq 144 || { echo "Expected 144 rendered frames, got $count"; exit 1; }
       - name: Encode vertical MP4
         run: |
+          set -e
           ffmpeg -y -framerate 24 -i "${{ runner.temp }}/perfume_frames/frame_%04d.png" \
             -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='NOIR ECLAT':fontcolor=white:fontsize=38:x=(w-text_w)/2:y=70:shadowcolor=black@0.8:shadowx=2:shadowy=2,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='ТВОЙ СЛЕД. ТВОЯ ИСТОРИЯ.':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h-115:shadowcolor=black@0.8:shadowx=2:shadowy=2,format=yuv420p" \
             -c:v libx264 -preset medium -crf 18 -movflags +faststart -an output/perfume_cgi_poc.mp4
