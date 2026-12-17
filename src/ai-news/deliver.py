@@ -17,7 +17,7 @@ def send(method,chat,fields,filekey=None,filepath=None):
         result=json.loads(r.read())
         if not result.get('ok'): raise RuntimeError(f'{method} rejected')
 for chat in chats:
-    send('sendVideo',chat,{'chat_id':chat,'caption':'REELS FABRIK · GEMINI TITANIUM · FAST — визуальный черновик без озвучки'},'video',files[0])
+    send('sendVideo',chat,{'chat_id':chat,'caption':'REELS FABRIK · GEMINI TITANIUM · FAST — с оригинальной озвучкой Кортез'},'video',files[0])
     for key,label in [('title','Название YouTube'),('description','Описание YouTube'),('comment','Первый комментарий YouTube')]:
         send('sendMessage',chat,{'chat_id':chat,'text':label+'\n'+pub[key]})
     for i,p in enumerate(files[1:],1):
