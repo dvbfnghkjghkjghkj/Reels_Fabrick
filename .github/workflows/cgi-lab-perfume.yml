@@ -1,0 +1,56 @@
+name: CGI Lab — Perfume Product Film POC
+on:
+  push:
+    branches: [cgi-lab/perfume-ad-poc]
+    paths:
+      - 'cgi-lab/perfume/**'
+      - '.github/workflows/cgi-lab-perfume.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install isolated renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg fonts-dejavu-core
+          blender --version
+          ffmpeg -version | head -n 1
+      - name: Render photorealistic perfume scene
+        env:
+          FRAME_DIR: ${{ runner.temp }}/perfume_frames/
+        run: |
+          mkdir -p "$FRAME_DIR" output
+          blender -b -t 4 --python cgi-lab/perfume/scene.py
+      - name: Encode vertical MP4
+        run: |
+          ffmpeg -y -framerate 24 -i "${{ runner.temp }}/perfume_frames/frame_%04d.png" \
+            -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='NOIR ECLAT':fontcolor=white:fontsize=38:x=(w-text_w)/2:y=70:shadowcolor=black@0.8:shadowx=2:shadowy=2,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='ТВОЙ СЛЕД. ТВОЯ ИСТОРИЯ.':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h-115:shadowcolor=black@0.8:shadowx=2:shadowy=2,format=yuv420p" \
+            -c:v libx264 -preset medium -crf 18 -movflags +faststart -an output/perfume_cgi_poc.mp4
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height,r_frame_rate -of json output/perfume_cgi_poc.mp4
+      - name: Create three independent cover frames
+        run: |
+          mkdir -p output/covers
+          for pair in "001 18" "002 72" "003 126"; do
+            set -- $pair
+            ffmpeg -y -i output/perfume_cgi_poc.mp4 -vf "select='eq(n,$2)',scale=1080:1920" -frames:v 1 "output/covers/cover_$1.png"
+          done
+      - name: Package prototype
+        run: |
+          cp cgi-lab/perfume/README.md output/
+          cd output && zip -qr ../perfume_cgi_poc_package.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: perfume-cgi-poc
+          path: |
+            output/perfume_cgi_poc.mp4
+            output/perfume_cgi_poc_package.zip
+            output/covers/*.png
+          retention-days: 14
