@@ -3,13 +3,12 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/factory-audio.yml'
       - 'factory/requests/*.json'
   workflow_dispatch:
     inputs:
       request_path:
         description: 'factory/requests/EPISODE-REV.json or empty for smoke'
-        required: false
+        required: true
         type: string
 permissions:
   contents: read
