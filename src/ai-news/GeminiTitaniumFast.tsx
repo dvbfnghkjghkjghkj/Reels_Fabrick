@@ -1,3 +1,4 @@
+// Gemini Titanium Fast v2: verified 49.36s owner WAV, no Whisper; sentence-level timing.
 import React from 'react';
 import {AbsoluteFill, Audio, Composition, registerRoot, staticFile, useCurrentFrame, interpolate} from 'remotion';
 
