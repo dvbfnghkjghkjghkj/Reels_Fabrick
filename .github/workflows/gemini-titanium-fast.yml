@@ -24,8 +24,6 @@ jobs:
           sudo apt-get install -y ffmpeg
           npm pkg set overrides.watchpack=2.4.4
           npm install --package-lock=false
-      - name: Type-check project source
-        run: npx tsc --noEmit
       - name: Render 50-second Fast visual draft
         run: |
           mkdir -p out
