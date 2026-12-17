@@ -1,5 +1,5 @@
 import React from 'react';
-import {AbsoluteFill, Composition, registerRoot, useCurrentFrame, interpolate, useVideoConfig} from 'remotion';
+import {AbsoluteFill, Audio, Composition, registerRoot, staticFile, useCurrentFrame, interpolate} from 'remotion';
 
 const W=540,H=960,FPS=30,D=1500;
 const C={bg:'#050b17',panel:'#0b1c2c',cyan:'#62e9ff',blue:'#448bff',red:'#ff4f63',gold:'#ffbd67',white:'#f4f8ff',muted:'#91a8bf',green:'#66e6b1'};
@@ -24,7 +24,42 @@ const narration=[
 {a:'ОДНА ТЕХНОЛОГИЯ',b:'ДВА СЦЕНАРИЯ'},
 {a:'ИИ ПРОТИВ ИИ',b:'ЗАЩИТА ЦИФРОВОГО МИРА'}
 ];
-const Film=()=>{const f=useCurrentFrame();const idx=Math.min(4,Math.floor(f/300));const local=f-idx*300;const Scene=scenes[idx];return <AbsoluteFill style={{background:C.bg,overflow:'hidden'}}><Scene f={local}/><Label>REELS FABRIK  /  AI NEWS</Label><div style={{position:'absolute',left:38,right:38,top:135,height:2,background:'#24415a'}}><div style={{height:2,width:`${(local/300)*100}%`,background:C.cyan}}/></div><div style={{position:'absolute',left:38,right:30,top:155,...txt(15,C.muted,600)}}>0{idx+1} / 05</div><Head a={narration[idx].a} b={narration[idx].b} top={idx===2?720:740}/><div style={{position:'absolute',bottom:42,left:38,right:38,height:4,background:'#20364a'}}><div style={{height:4,width:`${(f/D)*100}%`,background:C.cyan}}/></div><AbsoluteFill style={{background:'#050b17',opacity:idx>0&&local<14?interpolate(local,[0,14],[1,0],clamp):0,pointerEvents:'none'}}/></AbsoluteFill>};
+const sceneStarts=[0,390,570,840,1080];
+const sceneEnds=[390,570,840,1080,1500];
+const captions=[
+{s:0,e:390,text:'Представь: искусственный интеллект ищет уязвимости — и находит то, что не заметили даже опытные разработчики.'},
+{s:390,e:570,text:'Google представила Gemini Titanium — специальную нейросеть для кибербезопасности.'},
+{s:570,e:840,text:'При анализе Chromium она обнаружила сто сорок ранее неизвестных уязвимостей. Но это ещё не всё.'},
+{s:840,e:1080,text:'В отдельном эксперименте за сорок восемь часов исследователи сообщили более чем о ста новых уязвимостях нулевого дня.'},
+{s:1080,e:1260,text:'Эту технологию планируют использовать для защиты, а доступ пока ограничен проверенными организациями.'},
+{s:1260,e:1380,text:'Теперь ИИ может искать слабые места в цифровом мире быстрее человека.'},
+{s:1380,e:1500,text:'Кто первым научится использовать такие возможности — защитники или злоумышленники?'}
+];
+const Film=()=>{
+ const f=useCurrentFrame();
+ const idx=f<390?0:f<570?1:f<840?2:f<1080?3:4;
+ const local=f-sceneStarts[idx];
+ const duration=sceneEnds[idx]-sceneStarts[idx];
+ const Scene=scenes[idx];
+ const caption=captions.find(x=>f>=x.s&&f<x.e)?.text||'';
+ return <AbsoluteFill style={{background:C.bg,overflow:'hidden'}}>
+  <Audio src={staticFile('ai-news/audio.wav')} volume={1}/>
+  <Scene f={local}/>
+  <Label>REELS FABRIK  /  AI NEWS</Label>
+  <div style={{position:'absolute',left:38,right:38,top:135,height:2,background:'#24415a'}}>
+   <div style={{height:2,width:`${(local/duration)*100}%`,background:C.cyan}}/>
+  </div>
+  <div style={{position:'absolute',left:38,right:30,top:155,...txt(15,C.muted,600)}}>0{idx+1} / 05</div>
+  <Head a={narration[idx].a} b={narration[idx].b} top={idx===2?700:710}/>
+  <div style={{position:'absolute',left:22,right:22,bottom:28,minHeight:76,maxHeight:112,boxSizing:'border-box',padding:'12px 15px',border:'1px solid #62e9ff66',borderRadius:12,background:'rgba(3,10,20,.91)',display:'flex',alignItems:'center',justifyContent:'center',textAlign:'center',...txt(16,C.white,600),lineHeight:1.22}}>
+   {caption}
+  </div>
+  <div style={{position:'absolute',left:38,right:38,top:188,height:4,background:'#20364a'}}>
+   <div style={{height:4,width:`${(f/D)*100}%`,background:C.cyan}}/>
+  </div>
+  <AbsoluteFill style={{background:'#050b17',opacity:idx>0&&local<14?interpolate(local,[0,14],[1,0],clamp):0,pointerEvents:'none'}}/>
+ </AbsoluteFill>
+};
 const Cover=({variant=1}:{variant:number})=><AbsoluteFill style={{background:'radial-gradient(circle at 50% 40%,#143c5a,#050b17 70%)',fontFamily:'Arial,sans-serif',color:'white',overflow:'hidden'}}><Grid f={0}/><div style={{position:'absolute',left:60,right:60,top:125,textAlign:'center',fontSize:24,letterSpacing:5,color:C.cyan,fontWeight:800}}>REELS FABRIK · AI NEWS</div>{variant===1?<><div style={{position:'absolute',left:130,top:300,width:280,height:280,borderRadius:'50%',background:'radial-gradient(circle at 35% 30%,#d7fbff,#2da5d5 25%,#0a1d37 70%)',boxShadow:'0 0 65px #62e9ff88'}}/><div style={{position:'absolute',left:55,right:55,top:650,textAlign:'center',fontSize:68,fontWeight:900,lineHeight:.95}}>ИИ НАШЁЛ<br/><span style={{color:C.cyan}}>140 ДЫР</span></div></>:variant===2?<><div style={{position:'absolute',left:75,right:75,top:310,height:260,border:'3px solid #ff5269',borderRadius:30,transform:'rotate(-8deg)'}}/><div style={{position:'absolute',left:65,right:65,top:360,textAlign:'center',fontSize:96,fontWeight:900,color:C.red}}>100+</div><div style={{position:'absolute',left:50,right:50,top:650,textAlign:'center',fontSize:60,fontWeight:900,lineHeight:1}}>ЗА 48<br/>ЧАСОВ</div></>:<><div style={{position:'absolute',left:130,top:285,width:280,height:280,borderRadius:'50%',border:'14px solid #62e9ff',boxShadow:'0 0 55px #62e9ff66'}}/><div style={{position:'absolute',left:65,right:65,top:650,textAlign:'center',fontSize:59,fontWeight:900,lineHeight:1}}>ИИ ПРОТИВ<br/><span style={{color:C.green}}>ИИ</span></div></>}<div style={{position:'absolute',left:55,right:55,bottom:95,textAlign:'center',fontSize:22,color:C.muted,fontWeight:700}}>GEMINI TITANIUM</div></AbsoluteFill>;
 const Root=()=> <><Composition id="GeminiTitaniumFast" component={Film} width={W} height={H} fps={FPS} durationInFrames={D}/>{[1,2,3].map(variant=><Composition key={variant} id={'GeminiCover'+variant} component={Cover} defaultProps={{variant}} width={1080} height={1920} fps={30} durationInFrames={1}/>)}</>;
 registerRoot(Root);
