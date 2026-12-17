@@ -1,0 +1,35 @@
+name: Gemini Titanium — YouTube description update
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/ai-news/publication.json'
+permissions:
+  contents: read
+jobs:
+  send-description:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Send corrected YouTube description to Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.parse
+          p=json.load(open('src/ai-news/publication.json',encoding='utf-8'))
+          token=os.environ.get('BOT_TOKEN','').strip()
+          chats=list(dict.fromkeys(x.strip() for x in os.environ.get('CHAT_IDS','').replace(',',' ').split() if x.strip()))
+          if not token or not chats: raise SystemExit('Telegram credentials unavailable')
+          message='GEMINI TITANIUM · Обновлённое описание YouTube\n\n'+p['description']
+          for chat in chats:
+              data=urllib.parse.urlencode({'chat_id':chat,'text':message}).encode()
+              req=urllib.request.Request('https://api.telegram.org/bot'+token+'/sendMessage',data=data)
+              with urllib.request.urlopen(req,timeout=30) as r:
+                  if json.load(r).get('ok') is not True: raise SystemExit('Telegram rejected description')
+          print('Updated YouTube description delivered to all configured recipients')
+          PY
