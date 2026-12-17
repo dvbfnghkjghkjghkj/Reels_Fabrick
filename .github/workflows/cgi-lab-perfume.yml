@@ -12,7 +12,16 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {chunk: 1, start: 1, end: 36}
+          - {chunk: 2, start: 37, end: 72}
+          - {chunk: 3, start: 73, end: 108}
+          - {chunk: 4, start: 109, end: 144}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,40 +29,149 @@ jobs:
       - name: Install isolated renderer
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender ffmpeg fonts-dejavu-core
+          sudo apt-get install -y blender fonts-dejavu-core
           blender --version
-          ffmpeg -version | head -n 1
-      - name: Render photorealistic perfume scene
+      - name: Render assigned 36 frames at original quality
         env:
           FRAME_DIR: ${{ runner.temp }}/perfume_frames/
-        run: |
-          mkdir -p "$FRAME_DIR" output
-          blender -b -t 4 --python cgi-lab/perfume/scene.py
-          count=$(find "$FRAME_DIR" -maxdepth 1 -name 'frame_*.png' | wc -l)
-          test "$count" -eq 144 || { echo "Expected 144 rendered frames, got $count"; exit 1; }
-      - name: Encode vertical MP4
+          FRAME_START: ${{ matrix.start }}
+          FRAME_END: ${{ matrix.end }}
         run: |
           set -e
-          ffmpeg -y -framerate 24 -i "${{ runner.temp }}/perfume_frames/frame_%04d.png" \
-            -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='NOIR ECLAT':fontcolor=white:fontsize=38:x=(w-text_w)/2:y=70:shadowcolor=black@0.8:shadowx=2:shadowy=2,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='ТВОЙ СЛЕД. ТВОЯ ИСТОРИЯ.':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h-115:shadowcolor=black@0.8:shadowx=2:shadowy=2,format=yuv420p" \
-            -c:v libx264 -preset medium -crf 18 -movflags +faststart -an output/perfume_cgi_poc.mp4
-          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height,r_frame_rate -of json output/perfume_cgi_poc.mp4
-      - name: Create three independent cover frames
-        run: |
-          mkdir -p output/covers
-          for pair in "001 18" "002 72" "003 126"; do
-            set -- $pair
-            ffmpeg -y -i output/perfume_cgi_poc.mp4 -vf "select='eq(n,$2)',scale=1080:1920" -frames:v 1 "output/covers/cover_$1.png"
+          mkdir -p "$FRAME_DIR"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          source = Path('cgi-lab/perfume/scene.py').read_text()
+          target = 'bpy.ops.render.render(animation=True)'
+          assert source.count(target) == 1
+          replacement = "scene.frame_start=int(os.environ['FRAME_START'])\nscene.frame_end=int(os.environ['FRAME_END'])\n" + target
+          Path('/tmp/perfume_chunk.py').write_text(source.replace(target,replacement))
+          PY
+          blender -b -t 4 --python-exit-code 1 --python /tmp/perfume_chunk.py
+          for n in $(seq "$FRAME_START" "$FRAME_END"); do
+            test -s "$FRAME_DIR/$(printf 'frame_%04d.png' "$n")"
           done
-      - name: Package prototype
+          test "$(find "$FRAME_DIR" -maxdepth 1 -name 'frame_*.png' | wc -l)" -eq 36
+      - uses: actions/upload-artifact@v4
+        with:
+          name: perfume-frames-${{ matrix.chunk }}
+          path: ${{ runner.temp }}/perfume_frames/*.png
+          if-no-files-found: error
+          retention-days: 3
+  assemble:
+    needs: render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: perfume-frames-*
+          merge-multiple: true
+          path: frames
+      - name: Verify and encode complete 144-frame clip
         run: |
-          cp cgi-lab/perfume/README.md output/
-          cd output && zip -qr ../perfume_cgi_poc_package.zip .
+          set -e
+          for n in $(seq 1 144); do test -s "frames/$(printf 'frame_%04d.png' "$n")"; done
+          test "$(find frames -maxdepth 1 -name 'frame_*.png' | wc -l)" -eq 144
+          mkdir -p output
+          ffmpeg -y -framerate 24 -start_number 1 -i frames/frame_%04d.png \
+            -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='NOIR ECLAT':fontcolor=white:fontsize=38:x=(w-text_w)/2:y=70:shadowcolor=black@0.8:shadowx=2:shadowy=2,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='ТВОЙ СЛЕД. ТВОЯ ИСТОРИЯ.':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h-115:shadowcolor=black@0.8:shadowx=2:shadowy=2,format=yuv420p" \
+            -c:v libx264 -preset medium -crf 18 -movflags +faststart -an output/final.mp4
+          ffmpeg -v error -xerror -i output/final.mp4 -f null -
+          python3 - <<'PY'
+          import json,subprocess
+          p=json.loads(subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0','-show_streams','-show_format','-of','json','output/final.mp4']))
+          v=p['streams'][0]
+          assert (v['width'],v['height'],v['r_frame_rate'],int(v['nb_frames']))==(540,960,'24/1',144),v
+          assert abs(float(p['format']['duration'])-6)<0.05,p
+          print('Validated: 144 frames, 540x960, 24 fps, 6 seconds.')
+          PY
+      - name: Create three preview stills and draft text
+        run: |
+          for pair in "1 18" "2 72" "3 126"; do
+            set -- $pair
+            ffmpeg -y -i output/final.mp4 -vf "select='eq(n,$2)',scale=1080:1920" -frames:v 1 -update 1 "output/cover_0$1.png"
+          done
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p={'title':'NOIR ECLAT — CGI Lab | Концепт рекламы духов','description':'Тест фотореалистичной 3D-графики Reels Fabrik. Вымышленный парфюм, программная сцена, Blender Cycles. #CGI #3D #Blender','comment':'Как оцениваете реалистичность стекла, света и материалов?'}
+          Path('output/publication.json').write_text(json.dumps(p,ensure_ascii=False),encoding='utf-8')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: perfume-cgi-poc
-          path: |
-            output/perfume_cgi_poc.mp4
-            output/perfume_cgi_poc_package.zip
-            output/covers/*.png
+          path: output/
+          if-no-files-found: error
           retention-days: 14
+  deliver:
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: perfume-cgi-poc
+          path: output
+      - name: Deliver complete CGI test package to configured Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json,os,pathlib,subprocess
+          token=os.environ.get('BOT_TOKEN','')
+          chats=[x.strip() for x in os.environ.get('CHAT_IDS','').split(',') if x.strip()]
+          if not token or not chats: raise SystemExit('Telegram credentials are unavailable')
+          root=pathlib.Path('output')
+          pub=json.loads((root/'publication.json').read_text())
+          def send(method,chat,fields,file=None):
+              args=['curl','--silent','--max-time','180','--request','POST','https://api.telegram.org/bot'+token+'/'+method,'--form-string','chat_id='+chat]
+              for k,v in fields.items(): args.extend(['--form-string',k+'='+v])
+              if file: args.extend(['--form',file[0]+'=@'+str(file[1])])
+              try:
+                  result=json.loads(subprocess.check_output(args,stderr=subprocess.DEVNULL))
+              except Exception:
+                  raise SystemExit('Telegram transport failed; delivery not confirmed')
+              if not result.get('ok'): return False
+              print(method+' confirmed; message_id='+str(result.get('result',{}).get('message_id')))
+              return True
+          for chat in chats:
+              caption='REELS FABRIK · CGI LAB · NOIR ECLAT — тест 3D-графики (6 сек.)'
+              if not send('sendVideo',chat,{'caption':caption},('video',root/'final.mp4')):
+                  if not send('sendDocument',chat,{'caption':caption},('document',root/'final.mp4')): raise SystemExit('Telegram rejected MP4')
+              for key,label in [('title','Название YouTube'),('description','Описание YouTube'),('comment','Первый комментарий YouTube')]:
+                  if not send('sendMessage',chat,{'text':label+'\n'+pub[key]}): raise SystemExit('Telegram rejected publication text')
+              for i in range(1,4):
+                  if not send('sendDocument',chat,{'caption':f'CGI LAB · тестовый кадр {i}'},('document',root/f'cover_0{i}.png')): raise SystemExit('Telegram rejected preview still')
+          print('Telegram package confirmed')
+          PY
+  notify-failure:
+    needs: [render, assemble, deliver]
+    if: ${{ always() && (needs.render.result != 'success' || needs.assemble.result != 'success' || needs.deliver.result != 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Report failure to configured Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RENDER_RESULT: ${{ needs.render.result }}
+          ASSEMBLY_RESULT: ${{ needs.assemble.result }}
+          DELIVERY_RESULT: ${{ needs.deliver.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import os,json,subprocess
+          token=os.environ.get('BOT_TOKEN','')
+          chats=[x.strip() for x in os.environ.get('CHAT_IDS','').split(',') if x.strip()]
+          if not token or not chats: raise SystemExit('Telegram credentials unavailable')
+          msg='CGI LAB · NOIR ECLAT — сбой\nRender: '+os.environ['RENDER_RESULT']+'\nAssembly: '+os.environ['ASSEMBLY_RESULT']+'\nDelivery: '+os.environ['DELIVERY_RESULT']+'\n'+os.environ['RUN_URL']
+          for chat in chats:
+              try:
+                  raw=subprocess.check_output(['curl','--silent','--max-time','30','--form-string','chat_id='+chat,'--form-string','text='+msg,'https://api.telegram.org/bot'+token+'/sendMessage'],stderr=subprocess.DEVNULL)
+                  assert json.loads(raw).get('ok')
+              except Exception: raise SystemExit('Telegram notification not confirmed')
+          print('Failure notification confirmed')
+          PY
