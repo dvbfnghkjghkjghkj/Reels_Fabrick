@@ -81,7 +81,9 @@ def receive():
         audio.write_bytes(raw)
     duration=float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',str(audio)],text=True).strip())
     require(0<duration<=600,'Audio duration outside 0-600 s')
-    state('audio_received_and_verified',{'duration_seconds':duration,'audio_sha256':r['audio_sha256'],'audio_bytes':len(raw)})
+    details={'duration_seconds':duration,'audio_bytes':len(raw)}
+    if r['source']=='encrypted':details['audio_sha256']=r['audio_sha256']
+    state('audio_received_and_verified',details)
     (TEMP/'duration').write_text(str(duration))
 def prepare():
     audio=TEMP/'input.wav'; require(audio.is_file(),'Verified input audio missing')
