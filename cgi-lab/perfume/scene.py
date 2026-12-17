@@ -13,8 +13,10 @@ def mat(name, color, metallic=0.0, rough=.35, transmission=0.0, ior=1.45):
     p.inputs['Base Color'].default_value=(*color,1)
     p.inputs['Metallic'].default_value=metallic
     p.inputs['Roughness'].default_value=rough
-    p.inputs['Transmission'].default_value=transmission
-    p.inputs['IOR'].default_value=ior
+    trans_input=p.inputs.get('Transmission Weight') or p.inputs.get('Transmission')
+    if trans_input is not None: trans_input.default_value=transmission
+    ior_input=p.inputs.get('IOR')
+    if ior_input is not None: ior_input.default_value=ior
     return m
 
 glass=mat('Optical crystal glass',(0.78,.9,1.0),0,.025,1.0,1.46)
@@ -52,8 +54,8 @@ def text_obj(body, loc, size, material, extrude=.001):
 
 # Seamless dark cyclorama and reflective product pedestal.
 cube('Infinite dark backdrop',(0,3,5),(200,.2,200),black,0)
-cyl('Obsidian display plinth',(0,0,.32),2.15,.42,black,128,.08)
-cyl('Gold reveal ring',(0,0,.535),2.08,.035,gold,128,.012)
+cyl('Obsidian display plinth',(0,0,.37),2.15,.68,black,128,.08)
+cyl('Gold reveal ring',(0,0,.73),2.08,.035,gold,128,.012)
 cube('Studio floor',(0,0,-.08),(200,200,.12),floor_mat,0)
 
 # Bottle body: thick optical shell, separate liquid core, neck and atomizer.
